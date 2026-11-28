@@ -32,6 +32,13 @@
 
 具体 JSON 类型、必填规则、大小限制和 schema 版本需在 OpenAPI 契约中定义，并由前后端共享验证。
 
+**同步与流式的答复字段不同名**（2026-11-28 登记，避免临时对接再次踩坑）：
+同步 `POST /api/v1/ask` 返回 `answer`，流式 `POST /api/v1/ask/stream` 的
+`result` 事件返回 `explanation`。产品代码两端本来一致（后端
+`app/api/streaming.py` 发 `explanation`，前端 `src/api/stream.ts` 读
+`explanation`），无需修改；临时或外部后端对接时若把 `answer` 塞进流式
+`result`，前端会静默不渲染——不会报错，只会显示空白。
+
 ### 3.1 可视化数据的 schema 版本（F5 已回填）
 
 `visualization` 与 `chemistry.viz_data` 的形状**不由 OpenAPI 约束**——

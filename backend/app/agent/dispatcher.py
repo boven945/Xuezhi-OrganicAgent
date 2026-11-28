@@ -11,7 +11,10 @@
   其中 ``args`` **已是 dict**（不是 OpenAI 原始格式的 JSON 字符串）。
 - ``id`` 形如 ``chatcmpl-tool-<hex>``；回填工具结果时用
   ``{"role": "tool", "tool_call_id": <id>, "content": ...}``。
-- **``AIMessage`` 可原样追加进消息列表回传**（实测可行，无需手工转 dict）。
+- ``AIMessage`` 可在本层原样追加进消息列表回传，以保留 ``tool_calls``；
+  发送前由 ``LLMClient._normalize_messages`` 统一转成 OpenAI dict
+  （2026-11-28 修复：对象与 dict 混用会触发 ``AttributeError``，
+  工具轮 ``content=None`` 会让本地 llama.cpp 报 500）。
 - 模型默认开启深度思考，``reasoning_content`` 计入 token 预算，
   故 ``max_completion_tokens`` 不可设小。
 """
@@ -228,6 +231,8 @@ class AgentLoop:
 
         tools = self._dispatcher._registry.to_openai_tools()  # noqa: SLF001
         invocations: list[dict[str, Any]] = []
+        #: 已执行过的工具调用签名（name + 参数），用于识别小模型空转。
+        seen_calls: set[tuple[str, str]] = set()
         sources: list[dict[str, Any]] = []
         #: 机理可视化提示（find_reaction_mechanism 命中时累积），
         #: 最终随 done 事件与 run() 返回，由 API 层落进 AnswerResponse.visualization。
@@ -251,7 +256,9 @@ class AgentLoop:
                 # 提前 yield 会把思考过程当成答复展示给学生。
                 pending: list[str] = []
                 try:
-                    for chunk in self._client.stream_with_tools(messages, tools):
+                    for chunk in self._client.stream_with_tools(
+                        messages, tools, persona=self._persona_for(question)
+                    ):
                         chunks.append(chunk)
                         text = getattr(chunk, "text", None)
                         if text and not getattr(chunk, "tool_calls", None):
@@ -279,6 +286,35 @@ class AgentLoop:
 
             tool_calls = self._extract_tool_calls(message)
 
+            # 本地 7B 实测（2026-11-28）：tool_choice="auto" 时对同一工具
+            # 反复调用、content 为空，直到步数上限才失败；tool_choice="none"
+            # 能稳定产出约 500 字的最终答复。这里只在**完全重复**的工具调用
+            # 出现时切 none 重问一次，不同工具的链式调用不受影响。
+            if tool_calls:
+                signatures = {
+                    (
+                        call["name"],
+                        json.dumps(call["args"], sort_keys=True, ensure_ascii=False),
+                    )
+                    for call in tool_calls
+                }
+                if signatures.issubset(seen_calls):
+                    logger.warning(
+                        "检测到重复工具调用，切换 tool_choice=none 收敛: step=%d",
+                        step,
+                    )
+                    message = self._client.invoke_with_tools(
+                        messages,
+                        tools,
+                        persona=self._persona_for(question),
+                        tool_choice="none",
+                    )
+                    if not self._extract_tool_calls(message):
+                        tool_calls = []
+                    else:
+                        logger.warning("tool_choice=none 后仍有工具调用，按原流程执行")
+                seen_calls.update(signatures)
+
             if not tool_calls:
                 text = self._extract_text(message)
                 yield {
@@ -291,8 +327,8 @@ class AgentLoop:
                 }
                 return
 
-            # AIMessage 可原样追加回传（实测可行），这样 tool_calls 得以保留，
-            # 模型才能把工具结果与调用对应起来
+            # 本层原样追加以保留 tool_calls，模型才能把工具结果与调用对应起来；
+            # 转成 OpenAI dict 的工作由 LLMClient._normalize_messages 在发送前完成
             messages.append(message)
 
             for call in tool_calls:

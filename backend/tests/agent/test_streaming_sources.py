@@ -97,7 +97,7 @@ class _FakeClient:
     def _at(self) -> dict:
         return self._script[min(self._turn, len(self._script)) - 1]
 
-    def invoke_with_tools(self, messages, tools, *, persona=None):
+    def invoke_with_tools(self, messages, tools, *, persona=None, tool_choice="auto"):
         # 记 persona 供断言用：可验证人设确实传到了模型层。
         # persona 是后加的人设参数（keyword-only）。
         # 替身须显式接收它——否则生产代码一传入就 TypeError。
@@ -109,7 +109,9 @@ class _FakeClient:
             raise AssertionError(f"该轮没有 msg：{entry}")
         return entry["msg"]
 
-    def stream_with_tools(self, messages, tools):
+    def stream_with_tools(self, messages, tools, *, persona=None):
+        # 与 invoke_with_tools 同理：生产代码会把人设传到流式路径，
+        # 替身必须显式接收，否则降级逻辑会把 TypeError 误当上游故障。
         self.modes.append("stream")
         if self._stream_error:
             raise RuntimeError("模拟流式失败")
@@ -426,12 +428,12 @@ class TestAgentStream:
             def __init__(self) -> None:
                 self.modes: list[str] = []
 
-            def stream_with_tools(self, messages, tools):
+            def stream_with_tools(self, messages, tools, *, persona=None):
                 self.modes.append("stream")
                 raise RuntimeError("模拟流式失败")
                 yield  # pragma: no cover - 使其为生成器
 
-            def invoke_with_tools(self, messages, tools, *, persona=None):
+            def invoke_with_tools(self, messages, tools, *, persona=None, tool_choice="auto"):
                 # persona 是后加的人设参数（keyword-only）。
                 # 替身须显式接收它——否则生产代码一传入就 TypeError。
                 # 记 persona 供断言用：可验证人设确实传到了模型层。
@@ -454,12 +456,12 @@ class TestAgentStream:
             def __init__(self) -> None:
                 self.modes: list[str] = []
 
-            def stream_with_tools(self, messages, tools):  # pragma: no cover
+            def stream_with_tools(self, messages, tools, *, persona=None):  # pragma: no cover
                 self.modes.append("stream")
                 raise AssertionError("不该被调用")
                 yield
 
-            def invoke_with_tools(self, messages, tools, *, persona=None):
+            def invoke_with_tools(self, messages, tools, *, persona=None, tool_choice="auto"):
         # 记 persona 供断言用：可验证人设确实传到了模型层。
                 # persona 是后加的人设参数（keyword-only）。
                 # 替身须显式接收它——否则生产代码一传入就 TypeError。

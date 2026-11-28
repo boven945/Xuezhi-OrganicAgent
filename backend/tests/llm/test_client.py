@@ -13,9 +13,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
+from langchain_core.messages import AIMessage, ToolMessage
 
 from app.llm import (
     LLMConfig,
@@ -26,7 +28,12 @@ from app.llm import (
     LLMTimeoutError,
     LLMUpstreamError,
 )
-from app.llm.client import BASE_SYSTEM_PROMPT, LLMClient, create_client
+from app.llm.client import (
+    BASE_SYSTEM_PROMPT,
+    LLMClient,
+    compose_system_prompt,
+    create_client,
+)
 from app.llm.config import (
     DEFAULT_BASE_URL,
     DEFAULT_MODEL,
@@ -423,6 +430,188 @@ _TOOL = {
         "parameters": {"type": "object", "properties": {"smiles": {"type": "string"}}},
     },
 }
+
+
+# ----------------------------------------------------------------------
+# 本地 qwen 工具调用链路回归（2026-11-28）
+#
+# 三个真实缺陷均来自截图取证时的实测，不是理论推演：
+# 1) Agent 回传 AIMessage 对象 → _with_system 的 m.get() 抛 AttributeError；
+# 2) 工具轮 assistant content=None → 本地 llama.cpp 500；
+# 3) 泛化问法不触发工具 → 凭记忆作答、来源为空。
+# ----------------------------------------------------------------------
+class TestMessageNormalization:
+    """发送前统一消息形态：对象与 dict 混用必须安全。"""
+
+    def test_accepts_message_object_mixed_with_dicts(self):
+        """AIMessage 对象直接混入时不再抛 AttributeError。"""
+        ai = AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "search_knowledge",
+                    "args": {"question": "苯酚"},
+                    "id": "call_1",
+                    "type": "tool_call",
+                }
+            ],
+        )
+        mixed = [
+            {"role": "user", "content": "苯酚酸性?"},
+            ai,
+            {"role": "tool", "tool_call_id": "call_1", "content": '{"found":true}'},
+        ]
+        result = LLMClient._normalize_messages(mixed)
+        assert [m["role"] for m in result] == ["user", "assistant", "tool"]
+        assert result[2]["tool_call_id"] == "call_1"
+
+    def test_none_content_becomes_empty_string(self):
+        """llama.cpp 要求 content 为字符串，None 必须归一为 ""。"""
+        result = LLMClient._normalize_messages(
+            [{"role": "assistant", "content": None, "tool_calls": []}]
+        )
+        assert result[0]["content"] == ""
+
+    def test_tool_arguments_are_json_strings(self):
+        """LangChain 的 dict 参数须序列化为 OpenAI 要求的 JSON 字符串。"""
+        result = LLMClient._normalize_messages(
+            [
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "type": "function",
+                            "id": "call_1",
+                            "function": {
+                                "name": "search_knowledge",
+                                "arguments": {"question": "苯酚"},
+                            },
+                        }
+                    ],
+                }
+            ]
+        )
+        args = result[0]["tool_calls"][0]["function"]["arguments"]
+        assert json.loads(args) == {"question": "苯酚"}
+
+    def test_with_system_deduplicates_and_normalizes(self):
+        """_with_system 之后再无消息对象，且 system 只有一条。"""
+        ai = AIMessage(content="", tool_calls=[])
+        result = LLMClient._with_system(
+            [
+                {"role": "system", "content": "旧提示"},
+                {"role": "user", "content": "问题"},
+                ai,
+            ]
+        )
+        assert [m["role"] for m in result].count("system") == 1
+        assert all(isinstance(m, dict) for m in result)
+        assert result[0]["content"] == BASE_SYSTEM_PROMPT
+
+    def test_invalid_message_raises_controlled_error(self):
+        """形状非法的消息转为受控错误，不泄漏底层异常。"""
+        with pytest.raises(LLMError) as exc:
+            LLMClient._normalize_messages([object()])
+        assert exc.value.code == "llm_invalid_messages"
+
+
+class TestToolHint:
+    """工具指引：本地默认开、云端默认关、环境变量可覆盖。"""
+
+    def test_local_default_enabled(self, monkeypatch):
+        monkeypatch.delenv("XUEZHI_TOOL_HINT", raising=False)
+        monkeypatch.delenv("MAAS_API_KEY", raising=False)
+        monkeypatch.delenv("MAAS_BASE_URL", raising=False)
+        assert LLMConfig.from_env().tool_hint is True
+
+    def test_remote_default_disabled(self, monkeypatch):
+        monkeypatch.delenv("XUEZHI_TOOL_HINT", raising=False)
+        monkeypatch.setenv("MAAS_API_KEY", FAKE_KEY)
+        monkeypatch.setenv("MAAS_BASE_URL", MAAS_BASE_URL)
+        assert LLMConfig.from_env().tool_hint is False
+
+    def test_env_override(self, monkeypatch):
+        monkeypatch.setenv("MAAS_API_KEY", FAKE_KEY)
+        monkeypatch.setenv("MAAS_BASE_URL", MAAS_BASE_URL)
+        monkeypatch.setenv("XUEZHI_TOOL_HINT", "1")
+        assert LLMConfig.from_env().tool_hint is True
+
+    def test_prompt_names_tools(self):
+        prompt = compose_system_prompt(tool_names=["search_knowledge"])
+        assert "search_knowledge" in prompt
+        assert BASE_SYSTEM_PROMPT in prompt
+        assert "必须先调用" in prompt
+
+    def test_prompt_without_tools_unchanged(self):
+        assert compose_system_prompt() == BASE_SYSTEM_PROMPT
+
+    def test_invoke_sends_tool_hint(self):
+        client, chain = _client_with_tools_chain()
+        client.invoke_with_tools([{"role": "user", "content": "x"}], [_TOOL])
+        system = chain.calls[0][0]["content"]
+        assert "calc_molecular_weight" in system
+
+    def test_tool_hint_can_be_switched_off(self):
+        client, chain = _client_with_tools_chain()
+        client._config = LLMConfig(
+            model=DEFAULT_MODEL,
+            base_url=LOCAL_QWEN_BASE_URL,
+            api_key="local",
+            tool_hint=False,
+        )
+        client.invoke_with_tools([{"role": "user", "content": "x"}], [_TOOL])
+        system = chain.calls[0][0]["content"]
+        assert "calc_molecular_weight" not in system
+        assert system == BASE_SYSTEM_PROMPT
+
+    def test_stream_path_also_injects_system(self):
+        """流式此前漏注入 system，云端流式问答的契约从未生效。"""
+        client, chain = _client_with_tools_chain(streaming=True)
+        list(client.stream_with_tools([{"role": "user", "content": "x"}], [_TOOL]))
+        roles = [m["role"] for m in chain.calls[0]]
+        assert roles[0] == "system"
+        assert "calc_molecular_weight" in chain.calls[0][0]["content"]
+
+    def test_first_user_message_names_tool(self):
+        """实测：指令放在 user 侧才触发工具，system 侧无效。"""
+        client, chain = _client_with_tools_chain()
+        client.invoke_with_tools([{"role": "user", "content": "苯酚酸性?"}], [_TOOL])
+        user_msg = next(m for m in chain.calls[0] if m["role"] == "user")
+        assert "calc_molecular_weight" in user_msg["content"]
+        assert "苯酚酸性?" in user_msg["content"]
+
+    def test_no_wrapping_after_tool_round(self):
+        """工具轮之后不再包装，避免反复调用直到步数耗尽。"""
+        wrapped = LLMClient._apply_tool_hint(
+            [
+                {"role": "user", "content": "原问题"},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{"function": {"name": "t"}, "id": "c1"}],
+                },
+                {"role": "tool", "tool_call_id": "c1", "content": "结果"},
+            ],
+            ["t"],
+        )
+        assert wrapped[0]["content"] == "原问题"
+
+    def test_remote_path_does_not_wrap_user(self):
+        """云端默认关闭工具提示，既有行为不因本修复改变。"""
+        cfg = LLMConfig(
+            model="openpangu-2.0-flash",
+            base_url=MAAS_BASE_URL,
+            api_key=FAKE_KEY,
+            tool_hint=False,
+        )
+        client = LLMClient.__new__(LLMClient)
+        client._config = cfg
+        chain = _FakeToolsChain()
+        client._chain = chain
+        client.invoke_with_tools([{"role": "user", "content": "原问题"}], [_TOOL])
+        user_msg = next(m for m in chain.calls[0] if m["role"] == "user")
+        assert user_msg["content"] == "原问题"
 
 
 class TestToolBinding:

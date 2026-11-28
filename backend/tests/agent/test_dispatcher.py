@@ -80,12 +80,17 @@ class _ScriptedClient:
         self._script = list(script)
         self.calls: list[dict] = []
 
-    def invoke_with_tools(self, messages, tools, *, persona=None):
+    def invoke_with_tools(self, messages, tools, *, persona=None, tool_choice="auto"):
         # persona 是后加的人设参数（keyword-only）。
         # 替身须显式接收——否则生产代码一传入就 TypeError。
         # 记进 calls 供断言：可验证人设确实透传到了模型层。
         self.calls.append(
-            {"messages": list(messages), "tools": list(tools), "persona": persona}
+            {
+                "messages": list(messages),
+                "tools": list(tools),
+                "persona": persona,
+                "tool_choice": tool_choice,
+            }
         )
         if not self._script:
             raise AssertionError("脚本已耗尽但 Agent 仍在请求模型")
@@ -614,3 +619,51 @@ class TestPersonaPropagation:
         second = client.calls[-1]["persona"]
         assert "苯酚的酸性" in first
         assert "酯化的条件" in second
+
+
+class TestRepeatedToolConvergence:
+    """本地小模型重复调用同一工具时，自动切 tool_choice=none 收敛。"""
+
+    def test_repeated_tool_call_forces_none(self) -> None:
+        def call(call_id: str) -> dict:
+            return {
+                "name": "echo",
+                "args": {"text": "同一参数"},
+                "id": call_id,
+                "type": "tool_call",
+            }
+
+        client = _ScriptedClient(
+            [
+                _FakeMessage(content="", tool_calls=[call("c1")]),
+                # 第二轮重复同一调用 → 实现应改用 none 重问
+                _FakeMessage(content="", tool_calls=[call("c2")]),
+                _FakeMessage(content="基于检索结果的最终答复"),
+            ]
+        )
+        loop = AgentLoop(client, ToolDispatcher(ToolRegistry([_echo_tool()])))
+        result = loop.run("问题")
+        assert result["text"] == "基于检索结果的最终答复"
+        assert client.calls[-1]["tool_choice"] == "none"
+        assert len(result["tool_invocations"]) == 1
+
+    def test_different_tools_still_allowed(self) -> None:
+        """不同工具的链式调用不受收敛逻辑影响。"""
+        client = _ScriptedClient(
+            [
+                _FakeMessage(
+                    content="",
+                    tool_calls=[{"name": "echo", "args": {"text": "a"}, "id": "c1", "type": "tool_call"}],
+                ),
+                _FakeMessage(
+                    content="",
+                    tool_calls=[{"name": "echo", "args": {"text": "b"}, "id": "c2", "type": "tool_call"}],
+                ),
+                _FakeMessage(content="答复"),
+            ]
+        )
+        loop = AgentLoop(client, ToolDispatcher(ToolRegistry([_echo_tool()])))
+        result = loop.run("问题")
+        assert result["text"] == "答复"
+        assert all(c["tool_choice"] == "auto" for c in client.calls)
+        assert len(result["tool_invocations"]) == 2

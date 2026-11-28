@@ -290,8 +290,11 @@ class TestStreamErrorHandling:
         结果装配**成功**、末事件是 `done` 而非 `error`，
         报 `assert 'done' == 'error'` —— **假失败**（登记为 H33）。
         """
-        # 显式固定前提，与宿主环境是否配 key 无关
+        # 显式固定前提，与宿主环境是否配 key / 默认底座无关。
+        # 2026-11-23 起默认底座改为本地 qwen（空 key 自动填 "local"），
+        # 只清 key 已无法让装配失败——必须同时把端点固定为远端。
         monkeypatch.delenv("MAAS_API_KEY", raising=False)
+        monkeypatch.setenv("MAAS_BASE_URL", "https://api.modelarts-maas.com/openai/v1")
 
         registry = ServiceRegistry(settings)
         # 不注入 _agent_loop，让 get_agent_loop 因缺密钥抛错

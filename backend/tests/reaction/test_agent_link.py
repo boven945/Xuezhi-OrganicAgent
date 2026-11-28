@@ -152,7 +152,7 @@ class _FakeLLM:
         self._script = script
         self._i = 0
 
-    def invoke_with_tools(self, messages, tools, persona=None):
+    def invoke_with_tools(self, messages, tools, persona=None, tool_choice="auto"):
         msg = self._script[self._i]
         self._i += 1
         return msg
