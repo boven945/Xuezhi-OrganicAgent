@@ -569,12 +569,22 @@ class ServiceRegistry:
     def is_ready(self) -> bool:
         """是否可服务。
 
-        判据：**模型可用即视为可服务**。知识库不可用时，
-        Agent 仍能通过化学工具与模型自身知识回答（只是没有教材来源），
-        此时应返回 200 + ``partial`` 而非整站不可用——
-        这与 ``architecture.md`` §6「将文本回答设为主交付」一致。
+        有两条可独立服务的路径：
+
+        - LLM 可用：走完整 Agent；
+        - LLM 未配置但知识库**实测检索通过**：走明确标注的本地检索模式。
+
+        不能只看 ``rag.ready``——该字段表示存储对象已构造，真正可检索
+        必须读取 ``caps.rag_verified``。这样既不会把损坏索引误报为就绪，
+        也不会在离线降级路径明明可用时把整站标成异常。
         """
-        return any(p.name == "llm" and p.ready for p in self.probe())
+        probes = self.probe()
+        llm_ready = any(p.name == "llm" and p.ready for p in probes)
+        rag_ready = any(
+            p.name == "rag" and p.ready and p.caps.get("rag_verified") is True
+            for p in probes
+        )
+        return llm_ready or rag_ready
 
 
 def new_request_id() -> str:

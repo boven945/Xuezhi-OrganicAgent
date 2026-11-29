@@ -9,13 +9,15 @@
  * 因为它包含了非流式路径也一致的全量内容（实测：某些情况下
  * 逐 token 增量之和与最终文本可能有细微差异，以最终为准更可靠）。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import HealthBadge from '../components/HealthBadge.vue'
 import { renderMarkdown, stripMarkdown } from '../api/markdown'
 import DigitalHuman from '../components/DigitalHuman.vue'
 import SpeechButton from '../components/SpeechButton.vue'
 import SourceList from '../components/SourceList.vue'
+import ReactionPathView from '../components/ReactionPathView.vue'
+import KnowledgeGraphView from '../components/KnowledgeGraphView.vue'
 import { QUESTION_MAX_LENGTH, useAskStore, useHealthStore } from '../stores'
 
 const ask = useAskStore()
@@ -65,6 +67,7 @@ const retrieved = computed(() => ask.invocations.some((i) => i.tool === 'search_
 /** 字符计数（超限时禁用提交）。 */
 const charCount = computed(() => ask.question.length)
 const overLimit = computed(() => charCount.value > QUESTION_MAX_LENGTH)
+const learningPanel = ref<'reaction' | 'knowledge' | null>(null)
 
 const examples = [
   '苯酚的酸性为什么比碳酸弱？',
@@ -82,9 +85,16 @@ function useExample(q: string): void {
   inputRef.value?.focus()
 }
 
+function openLearningPanel(event: Event): void {
+  const panel = (event as CustomEvent).detail
+  if (panel === 'reaction' || panel === 'knowledge') learningPanel.value = panel
+}
+
 onMounted(async () => {
+  window.addEventListener('xuezhi-learning-panel', openLearningPanel)
   await health.refresh()
 })
+onBeforeUnmount(() => window.removeEventListener('xuezhi-learning-panel', openLearningPanel))
 </script>
 
 <template>
@@ -233,6 +243,29 @@ onMounted(async () => {
         （形象为待机态）。故左列常驻，右列才按需出现。
         -->
 
+    <section class="learning-tools" aria-labelledby="learning-tools-title">
+      <div class="learning-tools__head">
+        <div>
+          <p class="learning-tools__eyebrow">从答案继续学习</p>
+          <h3 id="learning-tools-title">学习深化</h3>
+          <p>把知识解释落到反应步骤，并用真实作答证据更新掌握度。</p>
+        </div>
+        <button v-if="learningPanel" type="button" class="learning-tools__close" @click="learningPanel = null">收起</button>
+      </div>
+      <div class="learning-tools__choices">
+        <button type="button" :class="{ active: learningPanel === 'reaction' }" @click="learningPanel = learningPanel === 'reaction' ? null : 'reaction'">
+          <strong>探索反应路径</strong><span>选择起始物和目标产物，验证每一步条件</span>
+        </button>
+        <button type="button" :class="{ active: learningPanel === 'knowledge' }" @click="learningPanel = learningPanel === 'knowledge' ? null : 'knowledge'">
+          <strong>查看掌握图谱</strong><span>根据路径练习结果定位已测与待学知识</span>
+        </button>
+      </div>
+      <div v-if="learningPanel" class="learning-tools__panel">
+        <ReactionPathView v-if="learningPanel === 'reaction'" embedded />
+        <KnowledgeGraphView v-else embedded />
+      </div>
+    </section>
+
 </template>
 
 <style scoped>
@@ -241,6 +274,21 @@ onMounted(async () => {
   flex-direction: column;
   gap: 1rem;
 }
+
+.learning-tools { margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.learning-tools__head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.learning-tools__head h3 { margin: 0; font-size: 1rem; }
+.learning-tools__head p { margin: .2rem 0 0; color: var(--text-muted); font-size: .78rem; }
+.learning-tools__eyebrow { color: var(--accent) !important; font-weight: 700; }
+.learning-tools__close { border: 0; background: none; color: var(--text-muted); cursor: pointer; }
+.learning-tools__choices { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; margin-top: .8rem; }
+.learning-tools__choices button { display: grid; gap: .2rem; text-align: left; border: 1px solid var(--border); border-radius: .5rem; padding: .625rem .75rem; background: var(--surface-2); color: var(--text); cursor: pointer; }
+.learning-tools__choices button:hover { border-color: var(--border-strong); background: var(--surface); }
+.learning-tools__choices button.active { border-color: var(--accent); background: var(--surface); box-shadow: inset 2px 0 0 var(--accent); }
+.learning-tools__choices strong { font-size: .85rem; }
+.learning-tools__choices span { color: var(--text-muted); font-size: .72rem; }
+.learning-tools__panel { margin-top: .75rem; padding: .875rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); }
+@media (max-width: 640px) { .learning-tools__choices { grid-template-columns: 1fr; } .learning-tools__panel { padding: .65rem; } }
 
 /**
  * 分屏布局：左数字人、右答复。

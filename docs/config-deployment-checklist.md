@@ -39,7 +39,10 @@
 | `XUEZHI_PERSONA_ENABLED` | 可选 | `0` | 真值集 `{1,true,yes,on}` | 非敏感 | `llm/config.py::ENV_PERSONA` |
 
 > `MAAS_API_KEY` 缺失时的行为：**服务照常启动**，`/ready` 返回 503，
-> `/api/v1/*` 返回 503 `llm_not_configured`（附「请设置 MAAS_API_KEY 后重试」）。
+> 而 `/api/v1/ask` **不再返回 503**——它降级为「本地检索模式」，
+> 返回 200 + `status=partial` + 知识库原文与来源（见
+> [无模型降级作答](offline-fallback.md)）。只有知识库也起不来时，
+> 才返回 503 `llm_not_configured`（附「请设置 MAAS_API_KEY 后重试」）。
 > 这是刻意设计——先跑通链路再去申请密钥。
 
 ### 2.2 API 服务（5）
@@ -356,7 +359,8 @@ BACKEND=http://127.0.0.1:8000 ./scripts/demo-check.sh
 | 现象 | 最可能原因 | 处置 |
 | --- | --- | --- |
 | 起服务就崩，日志是 `ValueError` | §2.8 A 类：限流/条数/集合名非法 | 按校验规则改回合法值 |
-| 问答 503「请设置 MAAS_API_KEY 后重试」 | 直接跑 uvicorn，`.env` 未被加载 | 用 `run-local.sh` 或 compose 启动 |
+| 问答返回 503「请设置 MAAS_API_KEY 后重试」 | 直接跑 uvicorn，`.env` 未被加载**且**知识库也不可用 | 用 `run-local.sh` 或 compose 启动；只缺密钥时应看到 `partial` 答复而非 503 |
+| 答复开头是「【本地检索模式】」 | 未配 `MAAS_API_KEY`，走降级路径（正常行为，非故障） | 需要模型归纳时填入密钥并重启 |
 | `/ready` 503，`/health` 里 `llm.ready=false` | 密钥缺失或无效 | 核对 `MAAS_API_KEY`；`llm_auth_failed` 说明密钥无效 |
 | 答复里说「检索不可用」但 `/health` 说 rag 就绪 | 索引为空 / 嵌入模型加载失败 | `--check-only` 查条数；重建索引 |
 | `sources` 恒为空数组 | 集合条数为 0（H24） | `python -m scripts.build_index` |

@@ -16,8 +16,8 @@ type Tab = 'ask' | 'molecule'
 const tab = ref<Tab>('ask')
 
 const tabs: { id: Tab; label: string; hint: string }[] = [
-  { id: 'ask', label: '问答', hint: '检索讲义并作答' },
-  { id: 'molecule', label: '分子解析', hint: 'SMILES 结构与官能团' },
+  { id: 'ask', label: '学习问答', hint: '问答、反应路径与掌握度' },
+  { id: 'molecule', label: '分子解析', hint: '结构、对比与异构体' },
 ]
 </script>
 
@@ -64,7 +64,7 @@ const tabs: { id: Tab; label: string; hint: string }[] = [
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  max-width: 52rem;
+  max-width: 64rem;
   margin: 0 auto;
   padding: 1rem;
   gap: 1rem;
@@ -94,6 +94,7 @@ const tabs: { id: Tab; label: string; hint: string }[] = [
 
 .tabs {
   display: flex;
+  overflow-x: auto;
   gap: 0.25rem;
   border-bottom: 1px solid var(--border);
 }
@@ -108,6 +109,7 @@ const tabs: { id: Tab; label: string; hint: string }[] = [
   color: var(--text-muted);
   cursor: pointer;
   margin-bottom: -1px;
+  white-space: nowrap;
 }
 
 .tabs__btn--active {

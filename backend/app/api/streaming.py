@@ -52,10 +52,19 @@ from typing import Any
 from fastapi.sse import ServerSentEvent
 
 from app.agent.dispatcher import AgentLoop
+from app.agent.offline import build_offline_answer
 from app.api.deps import ServiceRegistry, Timer, new_request_id
 from app.api.errors import build_error_payload
+from app.llm.errors import LLMNotConfiguredError
 
 logger = logging.getLogger(__name__)
+
+#: 降级模式下每次 ``delta`` 推送的字符数。
+#:
+#: 不是逐 token（降级路径没有模型，也就没有 token），但也不该把整段
+#: 原文一次性塞进一个事件：前端是按 ``delta`` 追加渲染的，分块推送
+#: 才能保持与正常路径相同的"文字逐渐出现"体感，且单帧更小。
+OFFLINE_DELTA_CHARS = 120
 
 
 def _event(name: str, data: dict[str, Any]) -> ServerSentEvent:
@@ -109,6 +118,13 @@ def answer_events(
 
     try:
         loop = registry.get_agent_loop()
+    except LLMNotConfiguredError as exc:
+        # 模型未配置：降级为知识库直答。SSE 已发过 meta，无法再改状态码，
+        # 故这里既不能返回 503 也不能让连接空转——必须把可用内容推完。
+        yield from _offline_events(
+            registry, question, request_id, timer, cause=exc
+        )
+        return
     except Exception as exc:  # noqa: BLE001 - 装配失败也要走 SSE 错误通道
         yield _error_event(exc, request_id)
         return
@@ -206,6 +222,87 @@ def answer_events(
             "sources": [_source_payload(item) for item in sources],
             "tool_invocations": invocations,
             "steps": max(1, steps),
+            "elapsed_seconds": timer.elapsed,
+            "schema_version": "1.0",
+        },
+    )
+    yield _event("done", {"request_id": request_id})
+
+
+def _offline_events(
+    registry: ServiceRegistry,
+    question: str,
+    request_id: str,
+    timer: Timer,
+    *,
+    cause: BaseException,
+) -> Iterator[ServerSentEvent]:
+    """模型未配置时的降级事件序列。
+
+    事件形状与正常路径**完全一致**（stage / tool / source / delta / result /
+    done），前端不需要为降级写第二套渲染逻辑——这是刻意保持的约束：
+    一旦两种路径的事件不同构，前端迟早只测其中一条。
+
+    ``status`` 固定为 ``partial``：学生拿到的是原文摘录而非模型归纳，
+    这一点必须让学生看得见（与同步接口同一口径）。
+    """
+    # 知识库也拿不到时，降级无从谈起。此时报**缺配置**（根因），
+    # 不报检索错误——否则排查会被引向索引方向。
+    try:
+        store = registry.get_store()
+    except Exception:  # noqa: BLE001 - 任何失败都说明无法降级
+        yield _error_event(cause, request_id)
+        return
+
+    yield _event(
+        "stage",
+        {"stage": "retrieval", "message": "未配置模型服务，改为直接检索知识库"},
+    )
+
+    try:
+        data = build_offline_answer(
+            store,
+            question,
+            top_k=registry.settings.retrieval_top_k,
+            threshold=registry.settings.retrieval_threshold,
+        )
+    except Exception as exc:  # noqa: BLE001 - 降级路径的检索失败也要说清楚
+        yield _error_event(exc, request_id)
+        return
+
+    invocations = list(data.get("tool_invocations") or [])
+    for index, record in enumerate(invocations):
+        yield _event(
+            "tool",
+            {
+                "index": index,
+                "tool": str(record.get("tool", ""))[:64],
+                "ok": bool(record.get("ok")),
+                "error_code": record.get("error_code"),
+            },
+        )
+
+    sources = list(data.get("sources") or [])
+    if sources:
+        # 一次推完：降级路径的来源在检索瞬间就已确定，
+        # 没有"边检索边返回"的过程，拆成多帧只是徒增噪音。
+        yield _event(
+            "source", {"sources": [_source_payload(item) for item in sources]}
+        )
+
+    text = str(data.get("text", ""))
+    for start in range(0, len(text), OFFLINE_DELTA_CHARS):
+        yield _event("delta", {"text": text[start : start + OFFLINE_DELTA_CHARS]})
+
+    yield _event(
+        "result",
+        {
+            "request_id": request_id,
+            "status": "partial",
+            "explanation": text,
+            "sources": [_source_payload(item) for item in sources],
+            "tool_invocations": invocations,
+            "steps": max(1, int(data.get("steps", 1))),
             "elapsed_seconds": timer.elapsed,
             "schema_version": "1.0",
         },

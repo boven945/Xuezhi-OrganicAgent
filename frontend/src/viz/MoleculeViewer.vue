@@ -24,6 +24,8 @@ import { validateVizData } from './types'
 
 const props = defineProps<{
   viz: unknown
+  highlightIndices?: number[]
+  compact?: boolean
 }>()
 
 const container = ref<HTMLDivElement | null>(null)
@@ -68,6 +70,7 @@ function render(): void {
   atomCount.value = data.atoms.length
   v.setMolecule(data.atoms, data.bonds, data.coords)
   v.setOptions({ mode: mode.value, showHydrogens: showHydrogens.value, autoRotate: autoRotate.value })
+  v.highlight(props.highlightIndices ?? [])
 }
 
 onMounted(() => {
@@ -89,6 +92,7 @@ onBeforeUnmount(() => {
 })
 
 watch(() => props.viz, render)
+watch(() => props.highlightIndices, (indices) => viewer.value?.highlight(indices ?? []), { deep: true })
 watch([mode, showHydrogens, autoRotate], () => {
   viewer.value?.setOptions({
     mode: mode.value,
@@ -102,7 +106,7 @@ const scaleNote = `球的半径已按 ${Math.round(BALL_SCALE * 100)}% 缩放，
 </script>
 
 <template>
-  <div class="viz">
+  <div class="viz" :class="{ 'viz--compact': compact }">
     <div class="viz__stage">
       <!-- 容器不能有 padding，否则 renderer 尺寸与容器不匹配 -->
       <div ref="container" class="viz__canvas" />
@@ -179,6 +183,9 @@ const scaleNote = `球的半径已按 ${Math.round(BALL_SCALE * 100)}% 缩放，
    * 覆盖元素背景，透明背景下该区域渲染为纯黑（浅色主题下刺眼）。
    * 保留一行注释说明原因，避免后来人重复踩。 */
 }
+
+.viz--compact .viz__canvas { height: 16rem; }
+.viz--compact .viz__note { display: none; }
 
 .viz__canvas:active {
   cursor: grabbing;

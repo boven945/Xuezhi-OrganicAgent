@@ -41,6 +41,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from app.agent.offline import build_offline_answer
 from app.api.deps import ServiceRegistry, Timer, new_request_id
 from app.api.errors import _AudioGoneError, build_error_payload, classify
 from app.api.models import (
@@ -58,6 +59,7 @@ from app.api.models import (
     ToolInvocation,
 )
 from app.api.streaming import answer_events
+from app.llm.errors import LLMNotConfiguredError
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +102,7 @@ def health(registry: ServiceRegistry = Depends(get_registry)) -> HealthResponse:
     组件明细放在响应体里，由人来看。
     """
     probes = registry.probe()
-    ready = any(p.name == "llm" and p.ready for p in probes)
+    ready = registry.is_ready()
     if ready:
         status = "ok" if all(p.ready for p in probes) else "degraded"
     else:
@@ -198,6 +200,57 @@ def _looks_like_page(locator: str) -> bool:
     return "页" in text
 
 
+def _run_agent_or_offline(
+    registry: ServiceRegistry,
+    question: str,
+) -> dict[str, Any]:
+    """跑一次问答：模型可用走 Agent，不可用降级为知识库直答。
+
+    ## 为什么在这里降级，而不是让路由返回 503
+
+    「模型未配置」对运维是**配置状态**，对学生却是**整条链路不可用**。
+    而这类部署里知识库通常已经就绪（本机实测：索引 41 chunks、
+    检索命中正常），于是出现了最糟的一种体验——**检索能出结果，
+    但界面只显示一行报错**。
+
+    ``architecture.md`` §6 把文本回答定为主交付、把动画与语音定为可降级
+    能力；沿同一原则，模型不可用时「有原文的答复」也优于「没有答复」。
+    故此处退化为 :func:`build_offline_answer`，并在 ``status`` 上如实标
+    ``partial``——**降级是可见的，不伪装成正常答复**。
+
+    ## 为什么用异常捕获判定，而不是先查配置
+
+    先查 ``LLMConfig.from_env()`` 再决定分支，会把「配置在」「客户端建不
+    起来」这类情况漏掉（例如 base_url 非法）；而 ``get_agent_loop()`` 是
+    **唯一真正的构造入口**，它的失败就是权威判据。
+
+    另一个理由：测试通过注入 ``registry._agent_loop`` 提供替身，
+    那条路径下 ``get_agent_loop()`` 直接返回替身、不读环境变量。
+    若改成先查环境变量，替身会被绕过——既有 4 个 API 测试会全部失效。
+
+    Raises:
+        LLMNotConfiguredError: 模型未配置**且**知识库也不可用（无法降级）。
+        RAGError: 降级路径上的检索失败，如实上抛，不吞成"未找到"。
+    """
+    try:
+        return registry.get_agent_loop().run(question)
+    except LLMNotConfiguredError as exc:
+        # 连知识库都拿不到时，降级无从谈起。此时抛**原始缺配置异常**，
+        # 而不是检索异常——根因是"没配模型"，报检索错误会误导排查方向。
+        try:
+            store = registry.get_store()
+        except Exception:  # noqa: BLE001 - 任何失败都说明无法降级
+            raise exc from None
+
+        logger.info("模型未配置，降级为知识库直答")
+        return build_offline_answer(
+            store,
+            question,
+            top_k=registry.settings.retrieval_top_k,
+            threshold=registry.settings.retrieval_threshold,
+        )
+
+
 def _build_answer(
     registry: ServiceRegistry,
     question: str,
@@ -213,8 +266,7 @@ def _build_answer(
     """
     timer = Timer()
     request_id = new_request_id()
-    loop = registry.get_agent_loop()
-    result = loop.run(question)
+    result = _run_agent_or_offline(registry, question)
 
     invocations = [
         ToolInvocation(
@@ -245,6 +297,12 @@ def _build_answer(
     status = RequestStatus.COMPLETED
     if knowledge_failed and not knowledge_ok:
         # 检索失败但文本仍返回——文本是主交付（architecture.md §6）
+        status = RequestStatus.PARTIAL
+
+    # 降级作答（无模型、直接引用原文）同样是 partial：
+    # **学生拿到的不是模型的归纳结果**，这一点必须体现在状态里，
+    # 否则前端会把"原文摘录"渲染成"AI 讲解"，等于替系统撒谎。
+    if result.get("degraded"):
         status = RequestStatus.PARTIAL
 
     payload = AnswerResponse(
