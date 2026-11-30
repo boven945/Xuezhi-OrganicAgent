@@ -1,5 +1,8 @@
 # 配置与部署清单
 
+> **新人入口**：第一次搭建请从[从零搭建：一步步跑起整个项目](getting-started.md) 开始；本文是逐键配置与部署前后的核对清单。
+> 相关导航：[文档总览](README.md) · [本机运行指南](local-run-guide.md) · [本地 qwen](local-qwen-runtime.md)
+
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | XZ-OPS-CFG-001 |
