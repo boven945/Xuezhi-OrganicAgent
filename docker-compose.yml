@@ -42,8 +42,11 @@ services:
       XUEZHI_AUDIO_DIR: /work/data/audio
       # 密钥从宿主 .env 注入，不在 compose 文件里写明文
       MAAS_API_KEY: ${MAAS_API_KEY:-}
-      MAAS_BASE_URL: ${MAAS_BASE_URL:-https://api.modelarts-maas.com/openai/v1}
-      MAAS_MODEL: ${MAAS_MODEL:-openpangu-2.0-flash}
+      # 默认是「宿主上的本地 qwen」（scripts/run-local-qwen.sh 起在 8080）。
+      # 容器内 127.0.0.1 指的是容器自身，故必须用 host.docker.internal；
+      # 云端 OpenAI 兼容端点可在 .env 里覆盖 MAAS_BASE_URL / MAAS_MODEL / MAAS_API_KEY。
+      MAAS_BASE_URL: ${MAAS_BASE_URL:-http://host.docker.internal:8080/v1}
+      MAAS_MODEL: ${MAAS_MODEL:-qwen2.5-7b-local}
       # 数字人人设：教师口吻。**必须在此透传**——
       # `LLMConfig.from_env()` 读的是容器内的环境变量，
       #宿主的 .env 不会自动进去（实测踩过：设了变量但容器里读不到，
@@ -58,6 +61,10 @@ services:
       XUEZHI_FAY_URL: ${XUEZHI_FAY_URL:-http://host.docker.internal:5000}
     ports:
       - "8000:8000"
+    # 让容器能访问宿主 127.0.0.1:8080 上的本地 qwen。
+    # Docker Desktop 自带 host.docker.internal；Linux 上 host-gateway 由 Docker 20.10+ 解析。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       # 源码挂载：改代码后 `--reload` 即可生效，不必重建镜像
       - ./backend:/work/backend
