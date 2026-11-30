@@ -11,8 +11,9 @@
 #   ./scripts/run-local.sh --reload   # 开发模式（改代码自动重启）
 #
 # 环境变量（也可写进 .env，见 .env.example）：
-#   MAAS_API_KEY   模型服务密钥。**未设置时服务仍可启动**，
-#                  但 /ready 返回 503、问答接口报 llm_not_configured
+#   MAAS_API_KEY   模型服务密钥。本地端点无需设置；远端模式未设置时
+#                  服务仍可启动，知识库可用则问答降级为 200 + status=partial，
+#                  两者都不可用才 503（见 docs/offline-fallback.md）
 #   XUEZHI_CHROMA_PATH  向量库目录，默认 data/chroma
 #
 # 本脚本只做"启动"这一件事。部署到服务器请看
@@ -142,7 +143,7 @@ if os.environ.get("MAAS_API_KEY"):
     print("  [OK]   模型密钥     MAAS_API_KEY")
 else:
     print("  [缺省] 模型密钥     MAAS_API_KEY")
-    print("         -> 服务仍可启动；/ready 返回 503，问答接口报未配置")
+    print("         -> 本地端点无需密钥；远端模式将按知识库的实测可用性降级或报未配置")
 PYEOF
 }
 

@@ -13,8 +13,11 @@ langchain-openai>=0.1.12
 chromadb>=0.5.0
 sentence-transformers>=2.7.0
 
-# Chemistry engine: install RDKit with Conda (see README)
-# rdkit>=2024.03.5
+# Chemistry engine: RDKit 不在本文件安装。
+# 推荐直接用仓库提供的镜像（含 rdkit 2026.3.6）：
+#   docker build -f backend/tests/Dockerfile.test -t xuezhi-chem-test .
+# 本机 pip 安装见 docs/chem-engine-verification.md；
+# Windows 应用控制策略可能拦截原生扩展，届时以容器路径为准。
 
 # Speech synthesis (backend-speech).
 # Pure-Python wheel, no native extension -> not blocked by Windows
@@ -29,10 +32,11 @@ loguru>=0.7.2
 numpy>=2.5.3
 pandas>=3.0.6
 
-# Local openPangu-7B AWQ inference
-autoawq>=0.2.5
+# 本地模型底座是 qwen2.5-7B GGUF，走 llama.cpp server（不在本文件）：
+#   pip install "llama-cpp-python[server]==0.3.30" starlette_context
+#   然后 bash scripts/run-local-qwen.sh（权重获取见 docs/getting-started.md）
+# transformers / torch 是 sentence-transformers 的传递依赖，无需在此单独锁定。
 transformers>=4.45.0
-accelerate>=0.30.1
 torch>=2.4.0
 
 # Utilities
