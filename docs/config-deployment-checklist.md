@@ -41,8 +41,11 @@
 
 > `MAAS_API_KEY` 缺失时的行为分两种：端点为本机（`127.0.0.1`/`localhost`/`::1`）时
 > **自动填占位值 `local`，问答可用**，前提是本地 llama.cpp 服务已启动；
-> 端点为远端时服务照常启动但 `/ready` 返回 503，`/api/v1/*` 返回 503
-> `llm_not_configured`（提示启动本机 qwen 服务或设置 `MAAS_API_KEY`）。
+> 端点为远端时服务照常启动——若知识库探针实测检索通过，`/ready` 仍返回 200、
+> `/health` 为 `degraded`，`/api/v1/ask` 返回 200 + `status=partial` 的
+> **本地检索模式**答复（正文带固定标注、来源可核对，见[无模型降级作答](offline-fallback.md)）。
+> 只有模型与知识库都不可用时 `/ready` 才返回 503，问答按
+> `llm_not_configured` / `api_not_ready` 等错误码返回错误。
 > 这是刻意设计——先跑通链路再去申请密钥。
 
 ### 2.2 API 服务（5）
@@ -315,7 +318,7 @@ docker compose --profile fay up -d fay
 
 - [ ] `curl --noproxy '*' http://127.0.0.1:8000/health` → 200，`status` 为 `ok` 或 `degraded`（附原因）
 - [ ] `/health` 中 `chem.ready=true`（容器形态必须；本机专用 venv 也可达 true；为 false 说明 RDKit 不可用，走容器形态）
-- [ ] `/ready` → 200（503 表示远端模式缺 `MAAS_API_KEY`、本地模型服务未启动，或其他组件未就绪）
+- [ ] `/ready` → 200（503 表示模型不可用**且**知识库实测检索未通过；模型未配置但 RAG 可用时仍为 200，`/health` 为 `degraded`、问答标 `partial`，见[无模型降级作答](offline-fallback.md) §6）
 - [ ] `POST /api/v1/molecule {"smiles":"Oc1ccccc1"}` → `ok=true`，`functional_groups` 含**酚羟基**且**不含**醇羟基
 - [ ] `POST /api/v1/ask {"question":"苯酚为什么具有弱酸性？"}` → 200，`sources` 非空（**空数组说明索引没建**）
 - [ ] `POST /api/v1/ask/stream` → 收到 `meta` 事件后持续收到 `delta`
@@ -374,8 +377,9 @@ BACKEND=http://127.0.0.1:8000 ./scripts/demo-check.sh
 | 现象 | 最可能原因 | 处置 |
 | --- | --- | --- |
 | 起服务就崩，日志是 `ValueError` | §2.8 A 类：限流/条数/集合名非法 | 按校验规则改回合法值 |
-| 问答 503「请启动本机 qwen 服务或设置 MAAS_API_KEY」 | 本地模型服务未起，或直跑 uvicorn 导致 `.env` 未加载 | 先 `bash scripts/run-local-qwen.sh`；再用 `run-local.sh` 或 compose 启动后端 |
-| `/ready` 503，`/health` 里 `llm.ready=false` | 远端模式密钥缺失/无效，或本地端点连不上 | 本地：确认 8080 在听；远端：核对 `MAAS_API_KEY`，`llm_auth_failed` 说明密钥无效 |
+| 问答返回 `status=partial`、正文以「本地检索模式」开头 | 模型服务未起/密钥缺失但知识库可用（**不是故障**，见 [无模型降级作答](offline-fallback.md)） | 需要模型归纳时先 `bash scripts/run-local-qwen.sh`；仅查原文可直接使用 |
+| 问答仍 503 `llm_not_configured` | 模型不可用**且**知识库也拿不到（`rag_verified=false`） | 先按下述 `sources` 恒空一项修索引；再确认 8080 在听 / 密钥有效 |
+| `/ready` 503，`/health` 里 `llm.ready=false` | 模型不可用且知识库实测检索未通过 | 本地：确认 8080 在听；远端：核对 `MAAS_API_KEY`，`llm_auth_failed` 说明密钥无效；同时查 `rag_verified` |
 | 答复里说「检索不可用」但 `/health` 说 rag 就绪 | 索引为空 / 嵌入模型加载失败 | `--check-only` 查条数；重建索引 |
 | `sources` 恒为空数组 | 集合条数为 0（H24） | `python -m scripts.build_index` |
 | 检索一直 `no_match`，索引明明建过 | `XUEZHI_CHROMA_PATH` 与 `--persist` 不一致 | 二者指向同一目录 |
