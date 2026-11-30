@@ -103,7 +103,7 @@ watch(
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  max-width: 52rem;
+  max-width: 64rem;
   margin: 0 auto;
   padding: 1rem;
   gap: 1rem;
@@ -133,6 +133,7 @@ watch(
 
 .tabs {
   display: flex;
+  overflow-x: auto;
   gap: 0.25rem;
   border-bottom: 1px solid var(--border);
 }
@@ -147,6 +148,7 @@ watch(
   color: var(--text-muted);
   cursor: pointer;
   margin-bottom: -1px;
+  white-space: nowrap;
 }
 
 .tabs__btn--active {
