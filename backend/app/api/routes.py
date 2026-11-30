@@ -42,6 +42,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import ValidationError
 
+from app.agent.offline import build_offline_answer
 from app.api.deps import ServiceRegistry, Timer, new_request_id
 from app.api.errors import _AudioGoneError, build_error_payload, classify
 from app.api.models import (
@@ -60,6 +61,7 @@ from app.api.models import (
     VisualizationHint,
 )
 from app.api.streaming import answer_events
+from app.llm.errors import LLMNotConfiguredError, LLMUpstreamError
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +104,7 @@ def health(registry: ServiceRegistry = Depends(get_registry)) -> HealthResponse:
     组件明细放在响应体里，由人来看。
     """
     probes = registry.probe()
-    ready = any(p.name == "llm" and p.ready for p in probes)
+    ready = registry.is_ready()
     if ready:
         status = "ok" if all(p.ready for p in probes) else "degraded"
     else:
@@ -200,6 +202,37 @@ def _looks_like_page(locator: str) -> bool:
     return "页" in text
 
 
+def _run_agent_or_offline(
+    registry: ServiceRegistry,
+    question: str,
+) -> dict[str, Any]:
+    """跑一次问答：模型可用走 Agent，未配置时降级为知识库直答。
+
+    以 ``get_agent_loop()`` 抛 ``LLMNotConfiguredError`` 作为降级判据，
+    而不是先查环境变量：它是唯一真正的构造入口，能覆盖"配置在但客户端
+    建不起来"的情况，也不会绕过测试注入的替身。
+
+    降级结果 ``degraded=True``，由 :func:`_build_answer` 标为 ``partial``，
+    不伪装成模型归纳结果。
+    """
+    try:
+        return registry.get_agent_loop().run(question)
+    except (LLMNotConfiguredError, LLMUpstreamError) as exc:
+        # 本地 qwen 默认配置合法但服务可能未启动，此时抛的是上游不可用；
+        # 两种情形学生都拿不到模型答复，走同一条标注清晰的降级路径。
+        try:
+            store = registry.get_store()
+        except Exception:  # noqa: BLE001 - 拿不到存储就无从降级
+            raise exc from None
+        logger.info("模型不可用（%s），降级为知识库直答", type(exc).__name__)
+        return build_offline_answer(
+            store,
+            question,
+            top_k=registry.settings.retrieval_top_k,
+            threshold=registry.settings.retrieval_threshold,
+        )
+
+
 def _build_answer(
     registry: ServiceRegistry,
     question: str,
@@ -215,8 +248,7 @@ def _build_answer(
     """
     timer = Timer()
     request_id = new_request_id()
-    loop = registry.get_agent_loop()
-    result = loop.run(question)
+    result = _run_agent_or_offline(registry, question)
 
     invocations = [
         ToolInvocation(
@@ -247,6 +279,9 @@ def _build_answer(
     status = RequestStatus.COMPLETED
     if knowledge_failed and not knowledge_ok:
         # 检索失败但文本仍返回——文本是主交付（architecture.md §6）
+        status = RequestStatus.PARTIAL
+    if result.get("degraded"):
+        # 降级答复是原文摘录而非模型归纳，必须让学生看得见
         status = RequestStatus.PARTIAL
 
     # 机理动画提示：Agent 调find_reaction_mechanism 命中后由

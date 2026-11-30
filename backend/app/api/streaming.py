@@ -53,11 +53,17 @@ from fastapi.sse import ServerSentEvent
 from pydantic import ValidationError
 
 from app.agent.dispatcher import AgentLoop
+from app.agent.offline import build_offline_answer
 from app.api.deps import ServiceRegistry, Timer, new_request_id
 from app.api.errors import build_error_payload
 from app.api.models import VisualizationHint
+from app.llm.errors import LLMNotConfiguredError, LLMUpstreamError
 
 logger = logging.getLogger(__name__)
+
+#: 降级模式下每次 delta 推送的字符数。降级路径没有 token，但按块推送
+#: 才能保持与正常路径相同的"文字逐渐出现"体感（前端按 delta 追加）。
+OFFLINE_DELTA_CHARS = 120
 
 
 def _event(name: str, data: dict[str, Any]) -> ServerSentEvent:
@@ -111,6 +117,13 @@ def answer_events(
 
     try:
         loop = registry.get_agent_loop()
+    except (LLMNotConfiguredError, LLMUpstreamError) as exc:
+        # 本地 qwen 未启动属上游不可用，同样降级；meta 已发出、
+        # 无法再改状态码，故把可用内容推完而不是空转。
+        yield from _offline_events(
+            registry, question, request_id, timer, cause=exc
+        )
+        return
     except Exception as exc:  # noqa: BLE001 - 装配失败也要走 SSE 错误通道
         yield _error_event(exc, request_id)
         return
@@ -216,6 +229,81 @@ def answer_events(
             "visualization": [_visualization_payload(item) for item in visualizations],
             "tool_invocations": invocations,
             "steps": max(1, steps),
+            "elapsed_seconds": timer.elapsed,
+            "schema_version": "1.0",
+        },
+    )
+    yield _event("done", {"request_id": request_id})
+
+
+def _offline_events(
+    registry: ServiceRegistry,
+    question: str,
+    request_id: str,
+    timer: Timer,
+    *,
+    cause: BaseException,
+) -> Iterator[ServerSentEvent]:
+    """模型未配置时的降级事件序列。
+
+    事件形状与正常路径**完全一致**（stage / tool / source / delta / result /
+    done），前端不需要为降级写第二套渲染逻辑。``status`` 固定 ``partial``。
+    """
+    try:
+        store = registry.get_store()
+    except Exception:  # noqa: BLE001 - 知识库也不可用则无从降级
+        yield _error_event(cause, request_id)
+        return
+
+    yield _event(
+        "stage",
+        {"stage": "retrieval", "message": "未配置模型服务，改为直接检索知识库"},
+    )
+
+    try:
+        data = build_offline_answer(
+            store,
+            question,
+            top_k=registry.settings.retrieval_top_k,
+            threshold=registry.settings.retrieval_threshold,
+        )
+    except Exception as exc:  # noqa: BLE001 - 降级路径的检索失败也要说清楚
+        yield _error_event(exc, request_id)
+        return
+
+    invocations = list(data.get("tool_invocations") or [])
+    for index, record in enumerate(invocations):
+        yield _event(
+            "tool",
+            {
+                "index": index,
+                "tool": str(record.get("tool", ""))[:64],
+                "ok": bool(record.get("ok")),
+                "error_code": record.get("error_code"),
+            },
+        )
+
+    sources = list(data.get("sources") or [])
+    if sources:
+        yield _event(
+            "source", {"sources": [_source_payload(item) for item in sources]}
+        )
+
+    text = str(data.get("text", ""))
+    for start in range(0, len(text), OFFLINE_DELTA_CHARS):
+        yield _event("delta", {"text": text[start : start + OFFLINE_DELTA_CHARS]})
+
+    yield _event(
+        "result",
+        {
+            "request_id": request_id,
+            "status": "partial",
+            "explanation": text,
+            "sources": [_source_payload(item) for item in sources],
+            # 降级路径没有机理动画；仍带上字段，保持与正常路径同构
+            "visualization": [],
+            "tool_invocations": invocations,
+            "steps": max(1, int(data.get("steps", 1))),
             "elapsed_seconds": timer.elapsed,
             "schema_version": "1.0",
         },

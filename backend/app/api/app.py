@@ -158,7 +158,7 @@ def create_app(settings: ServiceSettings | None = None) -> FastAPI:
         ).start()
 
         probes = registry.probe()
-        ready = any(p.name == "llm" and p.ready for p in probes)
+        ready = registry.is_ready()
         logger.info(
             "服务已启动：ready=%s 组件=%s",
             ready,

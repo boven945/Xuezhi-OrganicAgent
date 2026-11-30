@@ -577,14 +577,28 @@ class ServiceRegistry:
         return results
 
     def is_ready(self) -> bool:
-        """是否可服务。
+        """是否可接收流量（k8s readiness 语义）。
 
-        判据：**模型可用即视为可服务**。知识库不可用时，
-        Agent 仍能通过化学工具与模型自身知识回答（只是没有教材来源），
-        此时应返回 200 + ``partial`` 而非整站不可用——
-        这与 ``architecture.md`` §6「将文本回答设为主交付」一致。
+        Kubernetes 官方定义 readiness 为 "ready to accept traffic"，
+        **不是** "fully healthy"：就绪失败会把 Pod 从 EndpointSlice 摘除。
+        本项目有两条可独立服务的路径：
+
+        - LLM 可用：走完整 Agent；
+        - LLM 未配置但知识库**实测检索通过**：走明确标注的本地检索模式。
+
+        因此只要任一路径可用即返回 True，同时 ``/health`` 用 ``degraded``
+        如实暴露降级状态（见 ``routes.health``）。判据不能只看
+        ``rag.ready``——该字段表示存储对象已构造，真正可检索必须读
+        ``caps.rag_verified``（探针会真检索一次），否则损坏索引会被
+        误报为就绪。
         """
-        return any(p.name == "llm" and p.ready for p in self.probe())
+        probes = self.probe()
+        llm_ready = any(p.name == "llm" and p.ready for p in probes)
+        rag_ready = any(
+            p.name == "rag" and p.ready and p.caps.get("rag_verified") is True
+            for p in probes
+        )
+        return llm_ready or rag_ready
 
 
 def new_request_id() -> str:
