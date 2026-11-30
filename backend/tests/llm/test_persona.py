@@ -105,7 +105,17 @@ class TestWithSystem:
         # tool 消息必须紧跟其对应的 assistant，否则协议不合法
         msgs = [
             {"role": "user", "content": "Q"},
-            {"role": "assistant", "content": "", "tool_calls": [{"id": "1"}]},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "type": "function",
+                        "id": "1",
+                        "function": {"name": "echo", "arguments": "{}"},
+                    }
+                ],
+            },
             {"role": "tool", "content": "结果", "tool_call_id": "1"},
         ]
         out = LLMClient._with_system(msgs)

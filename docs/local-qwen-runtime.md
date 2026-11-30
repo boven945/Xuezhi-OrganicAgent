@@ -96,6 +96,7 @@ MAAS_BASE_URL=http://127.0.0.1:8080/v1
 MAAS_MODEL=qwen2.5-7b-local
 MAAS_API_KEY=          # 本地模式留空即可，代码自动填占位值 local
 XUEZHI_LLM_STREAMING=  # 留空=本地自动关流式；云端自动开。可设 1 强制开启
+XUEZHI_TOOL_HINT=      # 留空=本地自动开工具点名；云端自动关。可设 0/1 显式覆盖
 ```
 
 嵌入模型仍是本地 `bge-small-zh`（`XUEZHI_EMBEDDING_PATH`），与 LLM 切换无关。
@@ -113,8 +114,10 @@ XUEZHI_LLM_STREAMING=  # 留空=本地自动关流式；云端自动开。可设
 - **7B 化学映射能力有限**：工具调用协议稳定（5/5 返回标准 `tool_calls`），
   但 5 次都把「乙醇」映射成 `COC`（二甲醚）而非 `CCO`——这是模型能力问题，
   不是协议缺陷。涉及具体分子判读时须由工具/RDKit 兜底，不能只信模型给出的 SMILES。
-- **不点名具体函数**：只传 `tool_choice="auto"`，不传 object 形式指定某个函数
-  （openPangu 与本地运行时均不支持）。工具收敛靠白名单。
+- **不点名具体函数**：接口层只传 `tool_choice="auto"`，不传 object 形式指定某个函数
+  （openPangu 与本地运行时均不支持）；首轮在 user 消息文本里点名工具名，属于提示词引导，
+  与接口参数无关。工具收敛仍靠白名单。工具轮后若模型重复调用同一工具，Agent 会自动
+  用 `tool_choice="none"` 重问一次以产出最终答复（详见 §9）。
 
 ## 8. 切回云端（可选项，非默认）
 
@@ -125,3 +128,54 @@ MAAS_API_KEY=<华为云 MaaS 密钥>
 ```
 
 `MAAS_MODELS` 白名单仍保留两个盘古标识，仅用于兼容性提示，不拦截自定义模型。
+
+## 9. 工具调用链路修复（2026-11-28，分支 fix/llm-local-qwen-toolcall）
+
+截图取证时暴露了三个真实缺陷，此前被云端路径掩盖：
+
+1. Agent 工具轮把 `AIMessage` **对象**原样回传，`LLMClient._with_system` 用
+   `m.get("role")` 处理，遇到对象直接 `AttributeError`；
+2. 本地 llama.cpp 0.3.30 严格校验 assistant 的 `content` 必须是字符串，
+   LangChain 回传 `None` 时服务端返回 500（`Content path must be a string`）；
+3. 泛化问法下 7B 常不触发工具（凭记忆作答、来源为空），或触发后反复调用
+   同一工具直到步数上限。
+
+### 实测对照（真实 qwen2.5-7B，本地 llama.cpp 0.3.30）
+
+| 策略 | 结果 |
+| --- | --- |
+| 只在 system 写「可用工具 search_knowledge，必须先调用」 | 0 次工具调用，6 token 即 stop，答复为空 |
+| 在 **user 消息**点名工具名 | 稳定 1 次 `search_knowledge` 调用 |
+| `tool_choice="required"` | `OpenAIAPIError`，llama.cpp 不支持 |
+| 工具轮后仍用 `auto` | 重复调用同一工具、`content` 为空，直到步数上限 |
+| 工具轮后改用 `tool_choice="none"` | 642 字最终答复、0 次多余调用 |
+
+### 最终方案
+
+- 发送前统一走 LangChain 官方 `convert_to_openai_messages`，把消息对象与 dict
+  混用列表转成标准 OpenAI 形态；对带 `tool_calls` 的 assistant 消息，把空
+  `content` 写成**单个空格**——官方转换器输出 `""` 后，`ChatOpenAI` 二次
+  转换仍会把它折叠成 `None`，空格既通过服务端字符串校验又不带可见文本。
+- 首轮 user 消息点名工具名（配置 `XUEZHI_TOOL_HINT`，本地默认开、云端默认关），
+  工具轮后不再点名；检测到**完全重复**的工具调用时用 `tool_choice="none"`
+  重问一次，不同工具的链式调用不受影响。
+- 流式路径补上 system 注入（此前只有同步路径调用 `_with_system`），
+  且两条路径共用同一套消息规范化。
+
+### 权威依据
+
+- llama.cpp issue [#13471](https://github.com/ggml-org/llama.cpp/issues/13471)、
+  [#15755](https://github.com/ggml-org/llama.cpp/issues/15755)：工具轮 `content=null`
+  触发 `Expected 'content' to be a string or an array`，改为 `""` 可解；
+- mlx-lm issue [#185](https://github.com/ml-explore/mlx-lm/issues/185)：同一问题在
+  Jinja 模板渲染阶段报 `NoneType` 不可迭代，修复方式同样是空串归一；
+- openclaw PR [#44086](https://github.com/openclaw/openclaw/pull/44086)：空文本块
+  被过滤后 assistant `content` 变 `null`，严格服务端拒绝，需在 payload 层归一；
+- LangChain `convert_to_openai_messages`（langchain_core 1.6.6 实测）：对消息对象
+  与 dict 混用列表输出 `role/content/tool_calls.function.arguments` 标准形态。
+
+### 端到端复验
+
+真实模型跑 `AgentLoop.run("苯酚的酸性为什么比碳酸弱？")`：2 步完成，
+1 次真实工具调用，1 条带章节定位的来源，500+ 字答复。
+**回答的化学正确性仍需资深化学教师审核**，本修复只解决工程链路。

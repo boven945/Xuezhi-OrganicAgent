@@ -46,6 +46,9 @@ ENV_PERSONA = "XUEZHI_PERSONA_ENABLED"
 ENV_MODEL = "MAAS_MODEL"
 #: 是否走流式端点。未设置时按端点自动推导：本地关、远端开。
 ENV_STREAMING = "XUEZHI_LLM_STREAMING"
+#: 是否在首轮用户消息中点名可用工具，引导小模型稳定触发工具调用。
+#: 未设置时按端点自动推导：本地开、远端关（云端本就稳定，不需要额外引导）。
+ENV_TOOL_HINT = "XUEZHI_TOOL_HINT"
 
 #: 默认模型：本地 qwen2.5-7B-Instruct（Q4_K_M）。
 #: 模型标识须与 llama.cpp server 启动时的 `--model_alias` 一致。
@@ -122,6 +125,16 @@ class LLMConfig:
     #: 此时 Agent 层按既有降级路径改用同步调用，问答链仍可用。
     #: 云端 MaaS 支持标准 SSE，保持开启。可用 XUEZHI_LLM_STREAMING 显式覆盖。
     streaming: bool = True
+    #: 是否在首轮用户消息中点名可用工具（系统提示词同时给出工具清单）。
+    #:
+    #: 实测（2026-11-28，本地 qwen2.5-7B + llama.cpp 0.3.30 的
+    #: chatml-function-calling）：tool_choice="auto" 时泛化问法常不触发工具，
+    #: 回答变成模型凭记忆作答、来源为空；仅在 system 点名无效（0 次调用），
+    #: 把点名指令放进 user 消息才稳定触发。tool_choice="required" 直接报错。
+    #: 该开关只影响提示词，**不改变 tool_choice**（云端 MaaS 对具名
+    #: tool_choice 报 ModelArts.81001，故全局仍固定 "auto"）。
+    #: 默认开启（本地优先）；from_env 按端点推导，远端默认关闭。
+    tool_hint: bool = True
 
     def __post_init__(self) -> None:
         # 逐项校验，错误消息只说"哪个键不合规"，不输出密钥
@@ -172,6 +185,7 @@ class LLMConfig:
             "official_maas_model": self.is_official_maas_model,
             "local_endpoint": is_local_endpoint(self.base_url),
             "streaming": self.streaming,
+            "tool_hint": self.tool_hint,
             "api_key_configured": True,
         }
 
@@ -218,9 +232,23 @@ class LLMConfig:
         else:
             streaming = bool(streaming_raw)
 
+        # 工具提示开关：显式覆盖 > 环境变量 > 按端点自动推导（本地开、远端关）。
+        # 与流式开关用同一套优先级，避免"默认值合法但静默走错分支"
+        # （见项目备忘：X or Default() 两侧都合法时不会报错）。
+        tool_hint_raw = overrides.pop("tool_hint", None)
+        if tool_hint_raw is None:
+            env_tool_hint = os.environ.get(ENV_TOOL_HINT)
+            if env_tool_hint is not None and str(env_tool_hint).strip():
+                tool_hint = str(env_tool_hint).strip().lower() in {"1", "true", "yes", "on"}
+            else:
+                tool_hint = is_local_endpoint(str(base_url))
+        else:
+            tool_hint = bool(tool_hint_raw)
+
         return cls(
             persona_enabled=persona_on,
             streaming=streaming,
+            tool_hint=tool_hint,
             api_key=str(api_key),
             base_url=str(base_url),
             model=str(model),
@@ -243,4 +271,5 @@ __all__ = [
     "ENV_BASE_URL",
     "ENV_MODEL",
     "ENV_STREAMING",
+    "ENV_TOOL_HINT",
 ]
