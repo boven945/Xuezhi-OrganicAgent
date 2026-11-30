@@ -2,20 +2,20 @@
 
 ## 1. 当前可运行状态
 
-当前仓库仅包含文档和 Python 依赖清单，没有前端源码、FastAPI 入口、MCP 工具实现、Fay 通信服务或 Dockerfile。因此本手册提供环境准备和发布基线，不声称当前仓库已能启动完整系统。代码入口、实际命令、端口、健康检查地址和配置键须在实现后回填并实测。
+当前仓库已包含完整的前后端源码、测试与 Docker 编排（`backend/`、`frontend/`、`infra/fay/Dockerfile`）。本手册提供环境基线与发布操作流程；本地启动命令、端口与健康检查地址见 [本地运行指南](local-run-guide.md)，配置键与契约见 [配置与部署清单](config-deployment-checklist.md)。
 
 ## 2. 环境基线
 
 | 组件 | 基线 |
 | --- | --- |
 | Python | 3.12 |
-| Node.js | 18+ |
+| Node.js | ^20.19.0 或 ≥22.12.0（Vite 7 起不再支持 Node 18，已 EOL） |
 | 化学依赖 | RDKit，推荐从 conda-forge 安装（2026.03.6 已提供 py312 构建） |
-| 云端开发 | 华为 ModelArts MaaS 账号/授权、网络连通和经核实的 API 配置 |
-| 本地离线 | openPangu-7B-Instruct 权重、AWQ 4-bit 推理依赖、兼容的驱动/CUDA/PyTorch 组合 |
+| 云端开发（可选） | 华为 ModelArts MaaS 账号/授权、网络连通和经核实的 API 配置；**非默认底座** |
+| 本地离线 | qwen2.5-7B-Instruct GGUF Q4_K_M 权重 + llama.cpp server（OpenAI 兼容端点）；详见 [本地 qwen 运行说明](local-qwen-runtime.md) |
 | 可选组件 | Docker；Fay 服务及 Edge-TTS 的可用运行环境 |
 
-RTX 5070 是目标演示硬件，不代表未经测试的显存、吞吐或兼容性保证。发布前应记录驱动、CUDA、PyTorch、Transformers 和 AutoAWQ 的实际组合及测试结果。
+目标演示硬件不代表未经测试的显存、吞吐或兼容性保证。发布前应记录实际硬件、驱动与推理运行时的组合及测试结果。
 
 ## 3. Python 依赖选择
 

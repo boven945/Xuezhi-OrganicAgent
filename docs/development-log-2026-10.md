@@ -502,7 +502,7 @@ ETKDG 坐标、输入限长与受控错误码。改为跨进程 HTTP 调用需�
 真实原因不是缺依赖，而是 **Git Bash 把 `/work/backend` 展平成Windows 路径**：
 
 ```text
-PYTHONPATH=C:/Users/Lenovo/.workbuddy/binaries/PortableGit/versions/1.2.0/work/backend
+PYTHONPATH=C:/Users/<REDACTED>/.workbuddy/binaries/PortableGit/versions/1.2.0/work/backend
 ```
 
 加 `MSYS_NO_PATHCONV=1` 后正常。**这个现象极易被误判为镜像缺包**——

@@ -85,7 +85,7 @@ cd frontend && VITE_BACKEND_URL=http://127.0.0.1:8000 npm run dev
 > `ModuleNotFoundError: No module named 'app'`：
 >
 > ```text
-> PYTHONPATH=C:/Users/Lenovo/.workbuddy/binaries/PortableGit/versions/1.2.0/app
+> PYTHONPATH=C:/Users/<REDACTED>/.workbuddy/binaries/PortableGit/versions/1.2.0/app
 > ```
 >
 > **这不是镜像缺依赖**——加 `MSYS_NO_PATHCONV=1` 即可。

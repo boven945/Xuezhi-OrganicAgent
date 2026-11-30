@@ -125,8 +125,7 @@ ImportError: DLL load failed while importing rdchem:
 
 #### 尝试 A：conda 独立环境（`xuezhi312`）
 
-为避免影响现有 7 个 conda 环境（cellpose、wsi_segmentation、imds-py310、
-backend 等），新建了独立环境。结果：**失败，但失败原因与 WDAC 无关**。
+为避免影响现有 conda 环境，新建了独立环境 `xuezhi312`。结果：**失败，但失败原因与 WDAC 无关**。
 
 - `conda install -n base rdkit` 报大量 `Permission denied`
   （`anaconda3/pkgs` 下的 libpq、tk、qt-main、libgrpc 等包）。

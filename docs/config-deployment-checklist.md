@@ -4,7 +4,7 @@
 | --- | --- |
 | 文档编号 | XZ-OPS-CFG-001 |
 | 版本 | **v1.2**（2026-10-22 基线，2026-10-26 / 2026-11-23 修订） |
-| 对应代码状态 | `main@ed6d257` |
+| 对应代码状态 | 本地 qwen 切换后（v1.2 修订，2026-11-23） |
 | 核对方式 | 逐键对照 `backend/app/**` 读取点与 `.env.example`、`docker-compose.yml`、`frontend/.env.example` |
 | 上位文档 | [需求基线](requirements-baseline.md)（`AC-08` 的核对对象）、[部署与运维手册](deployment-operations.md) |
 
@@ -22,8 +22,8 @@
 | 改配置 | 先查 §2 该键的「必需性 / 合法取值 / 失败语义」，再改 |
 | 排障 | §10 故障速查；配不上再看 §11 已知漂移 |
 
-**总键数**：后端运行时 **24** 个（新增 `XUEZHI_LLM_STREAMING`；`.env.example` 覆盖 23 个，
-仍缺 `XUEZHI_PERSONA_ENABLED` 1 个）、前端 **4** 个（其中 2 个实际未生效）、仅测试 **2** 个。
+**总键数**：后端运行时 **26** 个（含 §2.9 的数据与题库路径 2 个；新增 `XUEZHI_LLM_STREAMING`）、
+前端 **4** 个（其中 2 个实际未生效）、仅测试 **2** 个。`.env.example` 覆盖情况见 §11。
 
 ---
 
@@ -140,6 +140,16 @@ applications 代码        ── ✗ 不读 .env
 > C 类与 `.env.example` 的注释（「启动即报错」）**不一致**，属已知缺陷 D-03。
 > 演示前请用 `scripts/demo-check.sh` 实测，不要凭注释判断。
 
+### 2.9 数据与题库路径（2）
+
+| 键 | 必需性 | 默认值 | 合法取值 / 校验 | 敏感级 | 读取点 |
+| --- | --- | --- | --- | --- | --- |
+| `XUEZHI_QUIZ_PATH` | 可选 | `/work/data/quizzes/candidates.json`（容器） | JSON 文件路径；文件不存在时 `QuizBank` 返回空题库，**不报错**（表现为练习页无题） | 非敏感 | `quiz/store.py:43` |
+| `XUEZHI_REACTION_PATH` | 可选 | `/work/data/reactions/candidates.json`（容器） | JSON 文件路径；文件不存在时回退到内置反应清单 | 非敏感 | `reaction/library.py:23` |
+
+> 这两个键此前漏登于配置清单与 `.env.example`，由文档审查于 2026-11-30 补入。
+> 本机演示若练习页无题，先确认 `XUEZHI_QUIZ_PATH` 指向了实际存在的题库文件。
+
 ---
 
 ## 3. 端口、卷与目录
@@ -183,7 +193,7 @@ applications 代码        ── ✗ 不读 .env
 
 | 形态 | 适用 | 化学能力 | 语音 | 生产就绪 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **A. 本机 venv**（`run-local.sh`） | 改后端逻辑、跑非化学测试 | **化学能力：项目 F: 盘 venv `.venv-xuezhi312`（rdkit 2026.3.6）2026-10-26 实证可本机运行**；仅当安装在被 SAC/WDAC 按盘符拦截的目录（如 C: 默认）时才降级为仅检索 | 安装 `edge-tts` 且联网时可用 | 否 | 可用 |
+| **A. 本机 venv**（`run-local.sh`） | 改后端逻辑、跑非化学测试 | **化学能力：项目 venv `.venv-xuezhi312`（rdkit 2026.3.6）2026-10-26 实证可本机运行**；仅当安装在被 SAC/WDAC 管辖的目录时才降级为仅检索 | 安装 `edge-tts` 且联网时可用 | 否 | 可用 |
 | **B. Docker Compose**（推荐演示） | 答辩现场、端到端联调 | ✅ 容器内 RDKit 正常 | ✅（需外网） | **否**（开发服务器 + 无 TLS + 无鉴权） | 可用 |
 | **C. 云端 ModelArts / AgentArts** | 长期在线服务 | 取决于平台镜像 | 取决于网络策略 | 未验证 | **未适配**（A7） |
 
@@ -246,7 +256,7 @@ python -m venv .venv-xuezhi312
 .venv-xuezhi312/Scripts/activate          # Windows
 pip install -r requirements-lock.txt       # 已验证的直接依赖版本（含 edge-tts）
 
-# 2. RDKit（项目实测：F: 盘 .venv-xuezhi312 中 pip install 可真实 import 并生成帧；
+# 2. RDKit（项目实测：.venv-xuezhi312 中 pip install 可真实 import 并生成帧；
 #    若装在被 SAC/WDAC 按盘符拦截的目录则跳过，服务降级）
 pip install rdkit==2026.3.6                # 容器内用 pip 轮子；文档基线建议 conda-forge
 
@@ -304,13 +314,13 @@ docker compose --profile fay up -d fay
 按顺序执行，任一项不通过则**不要进入演示**。
 
 - [ ] `curl --noproxy '*' http://127.0.0.1:8000/health` → 200，`status` 为 `ok` 或 `degraded`（附原因）
-- [ ] `/health` 中 `chem.ready=true`（容器形态必须；本机 F: 盘 venv 也可达 true；为 false 说明 RDKit 不可用，走容器形态）
+- [ ] `/health` 中 `chem.ready=true`（容器形态必须；本机专用 venv 也可达 true；为 false 说明 RDKit 不可用，走容器形态）
 - [ ] `/ready` → 200（503 表示远端模式缺 `MAAS_API_KEY`、本地模型服务未启动，或其他组件未就绪）
 - [ ] `POST /api/v1/molecule {"smiles":"Oc1ccccc1"}` → `ok=true`，`functional_groups` 含**酚羟基**且**不含**醇羟基
 - [ ] `POST /api/v1/ask {"question":"苯酚为什么具有弱酸性？"}` → 200，`sources` 非空（**空数组说明索引没建**）
 - [ ] `POST /api/v1/ask/stream` → 收到 `meta` 事件后持续收到 `delta`
 - [ ] `POST /api/v1/speak` + `GET /api/v1/speak/{id}` → 音频 > 1 KB
-- [ ] `python -m scripts.export_openapi --check` → 无漂移（7 端点 / 15 schema）
+- [ ] `python -m scripts.export_openapi --check` → 无漂移（12 端点 / 22 schema）
 - [ ] `docker run --rm xuezhi-chem-test` → 0 failed（期望 752 passed / 40 skipped）
 - [ ] `git status` → 无 `.env`、无 `data/chroma/`、无密钥
 
@@ -370,7 +380,7 @@ BACKEND=http://127.0.0.1:8000 ./scripts/demo-check.sh
 | `sources` 恒为空数组 | 集合条数为 0（H24） | `python -m scripts.build_index` |
 | 检索一直 `no_match`，索引明明建过 | `XUEZHI_CHROMA_PATH` 与 `--persist` 不一致 | 二者指向同一目录 |
 | 首次提问超时 | 嵌入模型冷加载（实测 12.5 s，工具阈值 15 s） | 等预热线程完成，或启动后先手动问一次 |
-| `/api/v1/molecule` 503 | RDKit 被 Windows 应用控制策略拦截（仅当装在被拦目录时） | 项目 F: 盘 venv `.venv-xuezhi312` 实测可本机跑，无需容器；仅当装在被拦目录时才改用容器（H20）；**不要关 SAC**（不可逆） |
+| `/api/v1/molecule` 503 | RDKit 被 Windows 应用控制策略拦截（仅当装在被管辖目录时） | 项目专用 venv `.venv-xuezhi312` 实测可本机跑，无需容器；仅当装在被管辖目录时才改用容器（H20）；**不要关 SAC**（不可逆） |
 | 启动报 `No module named 'app'`（Git Bash + docker run） | Git Bash 把 `/work/backend` 展平成 Windows 路径 | 前置 `MSYS_NO_PATHCONV=1` |
 | 浏览器预检 405 / CORS 报错 | `XUEZHI_CORS_ORIGINS` 只写了一个 origin | 补齐 `localhost` 与 `127.0.0.1` |
 | 语音返回 `stage=unavailable` | edge-tts 需外网，断网必失败 | 属正常降级；文本答复不受影响 |
@@ -394,7 +404,7 @@ BACKEND=http://127.0.0.1:8000 ./scripts/demo-check.sh
 | **D-05** | `decision-register.md` F2 记「11 个配置键」，实际后端运行时为 **24 个** | 配置清单口径不一致 | F2 改为引用本文 §2 |
 | **D-06** | 前端测试数、后端测试数散落在各验证文档，口径不一（443/579/752） | 对外报数容易报错 | 统一以 `README.md` §验证与质量为历史基线，并在目标机发版前复跑 |
 | **D-07** | `docker-compose.yml` 只显式透传部分 `.env` 键；`STRICT_STARTUP`、限流、检索、TTS 等多数覆盖值不会自动进入容器 | 使用者修改 `.env` 后误以为容器已采用新值 | 演示环境使用代码默认值；需要覆盖时增加 Compose override，生产编排必须逐键显式注入 |
-| **D-08** | 本文 §4/§6/§7/§10 多处称「Windows 下 RDKit 被 SAC 拦截、只能容器」，但 2026-10-26 实证项目 F: 盘 venv 可本机运行（与需求基线 TC-03 例外一致） | 读者可能误以为本机必失败 | 本机优先用 `.venv-xuezhi312`；容器作兜底；根因疑似策略按盘符作用域，非版本问题 |
+| **D-08** | 本文 §4/§6/§7/§10 多处称「Windows 下 RDKit 被 SAC 拦截、只能容器」，但 2026-10-26 实证项目专用 venv 可本机运行（与需求基线 TC-03 例外一致） | 读者可能误以为本机必失败 | 本机优先用 `.venv-xuezhi312`；容器作兜底；根因疑似策略按目录作用域，非版本问题 |
 
 ---
 

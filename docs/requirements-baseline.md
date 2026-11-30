@@ -3,10 +3,10 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | XZ-REQ-BL-001 |
-| 基线版本 | **v1.1** |
+| 基线版本 | **v1.3** |
 | 冻结日期 | 2026-10-22（v1.0） |
-| 最近修订 | 2026-10-26（本地合入 hyf 分支 + 补 FR-14 反应机理可视化 / FR-15 习题模块 / AC-09；更正 TC-03 RDKit 本机可用性例外；修正 uvicorn 版本出处） |
-| 对应代码状态 | `main@ed6d257`（2026-10-10，Merge `feat/probe-verification`） |
+| 最近修订 | 2026-11-23（v1.3：默认底座切换为本地 qwen2.5-7B、补 SSE 逐 token 与工具调用链路；v1.2：补 reaction/list；v1.1：补 FR-14/FR-15） |
+| 对应代码状态 | 默认底座切换为本地 qwen 之后的代码（以 `feat/llm-local-qwen` 合入为准） |
 | 适用对象 | 项目负责人、开发、测试、部署与演示人员、评审专家 |
 | 上位文档 | [产品范围与验收标准](product-scope.md)、[系统架构](architecture.md)、[接口契约](interface-contract.md)、[决策登记表](decision-register.md) |
 | 配套文档 | [配置与部署清单](config-deployment-checklist.md) |
@@ -74,7 +74,7 @@
 | 3D 渲染 | Three.js | `0.186.1` | 同上 | 可替换（Molstar 方案已评估未采用） |
 | 状态管理 | Pinia | `4.0.3` | 同上 | 可替换 |
 | Node | Node.js | `^20.19.0 \|\| >=22.12.0`；容器 `node:22-alpine` | `frontend/package.json`、`docker-compose.yml` | 受 Vite 8 约束 |
-| 模型服务 | 华为 ModelArts MaaS（OpenAI 兼容） | `openpangu-2.0-flash`（默认）/ `openpangu-2.0-pro` | `backend/app/llm/config.py` 的 `MAAS_MODELS` | **白名单内的官方标识**，不自造 |
+| 模型服务 | OpenAI 兼容端点 | 默认本地 `qwen2.5-7b-local`；云端可切 `openpangu-2.0-flash`/`-pro`（**非默认**） | `backend/app/llm/config.py` | 仅白名单内官方标识，不自造 |
 | 编排 | Docker Compose v2（Desktop / WSL2 后端，实测 daemon 29.8.1） | — | `docker-compose.yml` | 仅演示/开发配置 |
 
 ### 3.2 技术栈硬约束（约束性需求 `TC`）
@@ -85,7 +85,7 @@
 | --- | --- | --- | --- |
 | **TC-01** | 模型调用必须走 OpenAI 兼容协议；`MAAS_MODELS` 只标记**云端官方盘古**标识，不拦截自定义/本地模型 | 非白名单标识可正常使用（2026-11-23 起默认本地 qwen 即如此），但 `official_maas_model=false`，答辩时**不得**把本地 qwen 说成官方 openPangu | `llm/config.py`；B4 实测：`DeepSeek-*` 404、`Qwen3-*` 403 |
 | **TC-02** | 嵌入模型固定为 `BAAI/bge-small-zh`（512 维），与已建索引一致 | 换模型 = 维度不匹配 → 检索全挂；必须 `scripts/build_index.py` 重建 | H17、`rag/embeddings.py` |
-| **TC-03** | 化学能力依赖 RDKit 原生扩展，Windows 应用控制策略（SAC/WDAC）下**可能**不可用——取决于安装所在盘符/策略作用域，非 Python 版本或发行来源问题 | 默认被拦时本机无法解析结构、3D 视图降级；但**项目专用 F: 盘 venv `.venv-xuezhi312`（Python 3.12，rdkit 2026.3.6）2026-10-26 实证可本机运行**，容器仅作兜底 | `local-run-guide.md` §2 + 2026-10-26 实测 |
+| **TC-03** | 化学能力依赖 RDKit 原生扩展，Windows 应用控制策略（SAC/WDAC）下**可能**不可用——取决于安装目录是否被策略管辖，非 Python 版本或发行来源问题 | 被拦时本机无法解析结构、3D 视图降级；但**项目专用 venv `.venv-xuezhi312`（Python 3.12，rdkit 2026.3.6）2026-10-26 实证可本机运行**，容器仅作兜底 | `local-run-guide.md` §2 + 2026-10-26 实测 |
 | **TC-04** | 前端必须用**同源相对路径**（`VITE_API_BASE_URL` 留空）或显式配 CORS | 跨域直连时后端 CORS 白名单默认为空，浏览器预检被拒（实测 405） | `frontend/.env.example`、`api/app.py` |
 | **TC-05** | 语音合成依赖微软在线服务，**不构成离线能力** | 断网演示只能降级为纯文本，不得宣称「离线语音」 | B5、`speech-module-verification.md` |
 | **TC-06** | `docker-compose.yml` 是**演示编排**（源码挂载 + `npm run dev`），不是生产部署 | 直接用它上线 = 开发服务器暴露 + 无 TLS + 无鉴权 | `README.md` §当前范围、A7 未决 |
@@ -245,7 +245,7 @@
 | --- | --- | --- | --- |
 | **AC-01** | 后端测试全通过 | `docker run --rm xuezhi-chem-test` | 历史基线：752 passed / 40 skipped / 0 failed；目标机发布前须复跑 |
 | **AC-02** | 前端测试与类型检查 | `cd frontend && npm ci && npm run typecheck && npm test` | 历史基线：166 passed、`vue-tsc` 无错误；目标机发布前须复跑 |
-| **AC-03** | 接口契约无漂移 | `python -m scripts.export_openapi --check` | 一致：7 端点 / 15 schema / OpenAPI 3.1.0 |
+| **AC-03** | 接口契约无漂移 | `python -m scripts.export_openapi --check` | 一致：12 端点 / 22 schema / OpenAPI 3.1.0 |
 | **AC-04** | 检索质量不低于基线 | 33 条探针集 | top-1 27/33（81.8%）、top-3 32/33（96.97%） |
 | **AC-05** | 化学内容经教师审核 | 人工评审 | **未完成**（H13、H18、C1） |
 | **AC-06** | 演示环境端到端可用 | `./scripts/demo-check.sh` | 脚本就绪，需在目标机复跑 |
@@ -258,7 +258,7 @@
 以下指标**尚无实测依据或未经批准**，任何文档、PPT、答辩口述都不得给出具体数值：
 
 - 答案准确率、教学有效性（C1）；
-- 本地推理延迟与吞吐（C2，且本地模式未交付）；
+- 本地推理延迟与吞吐（C2；本地 qwen 已交付，但目标值尚未批准）；
 - 系统可用性 / SLA（C3）；
 - 检索阈值「已调优」（实测 5 个阈值结果完全相同，设阈值只会制造已调优的假象，I1）；
 - 并发承载能力上限（仅测过 5 并发）。
@@ -316,7 +316,7 @@
 | --- | --- | --- | --- |
 | v1.0 | 2026-10-22 | 首次建立需求基线：技术栈清单、6 条硬约束、13 条功能需求、9 条非功能需求、9 条非目标、8 项验收门禁、追溯矩阵；明确完整问答与语音不具备离线能力 | 代码 `main@ed6d257` + 各模块实测文档 |
 | v1.1 | 2026-10-26 | 本地合入 hyf 分支需求基线；补 FR-14 反应机理可视化、FR-15 习题模块与 AC-09；更正 TC-03（RDKit 本机可用性例外）；修正 uvicorn 版本出处 | 代码 `feat/reaction-viz-schema` / `feat/quiz-practice` |
-| v1.2 | 2026-10-26 | 关闭 R-08：后端补 `GET /api/v1/reaction/list`，前端 `ReactionMechanism.vue` 改为拉取反应清单（保留内置清单作降级回退）；同步重导出 openapi.json（9 端点 / 19 schema） | 代码 `feat/reaction-viz-schema`（`bf5cd03`） |
+| v1.2 | 2026-10-26 | 关闭 R-08：后端补 `GET /api/v1/reaction/list`，前端 `ReactionMechanism.vue` 改为拉取反应清单（保留内置清单作降级回退）；同步重导出 openapi.json（9 端点 / 19 schema，为当时值；当前 12 端点 / 22 schema） | 代码 `feat/reaction-viz-schema`（`bf5cd03`） |
 | v1.3 | 2026-11-23 | 默认底座从盘古切换为本地 qwen2.5-7B：更新 TC-01 口径、§3.3 算力现状、FR-13、NFR-07；新增 R-09（权重路径依赖与 7B SMILES 映射限制）；配套新增 `docs/local-qwen-runtime.md` | 代码 `feat/llm-local-qwen` + 本机真实验证 |
 
 ---

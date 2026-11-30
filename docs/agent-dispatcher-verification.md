@@ -128,11 +128,8 @@ $ docker run --rm xuezhi-chem-test python -m pytest backend/tests/agent/
 
 | 能力 | 归属模块 | 说明 |
 | --- | --- | --- |
-| 流式输出 | 待 A3 决策 | 同步迭代已可用，流式需先定传输架构 |
-| RAG 工具 | `backend-rag` | 依赖 ChromaDB 检索层就绪 |
 | Fay 语音工具 | `backend-speech` | 依赖数字人服务接入 |
 | 会话持久化 | 待 A2 决策 | 依赖存储方案确定 |
-| 工具并行调用 | 本模块（后续） | 实测模型单轮可返回多个 tool_calls，当前已支持（`test_multiple_tools_in_one_turn`） |
 
 ## 7. 复核方式
 
