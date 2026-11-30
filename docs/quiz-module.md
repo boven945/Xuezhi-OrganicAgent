@@ -71,11 +71,11 @@
 `backend/tests/quiz/test_quiz.py`：**纯逻辑回归**，覆盖 schema 校验、逐题判分、
 `normalize` 边界、非法题目拒绝。不依赖 RDKit/向量库，可在任意环境运行。
 
-> HTTP 端点与 RAG/LLM 降级的端到端验证需在**容器内**完整栈下进行
-> （见 `backend/tests/Dockerfile.test`），当前尚未在本地跑（Docker 未启动）。
+> HTTP 端点与 RAG/LLM 降级的端到端验证记录在 `backend/tests/reaction/test_e2e.py`
+> 与 `frontend/e2e/`（本机真实 RDKit + Playwright）；容器形态见 `backend/tests/Dockerfile.test`。
 
 ## 8. 已知缺口 / 待办
 
-- [ ] 容器内跑通 `/health` + 三个 quiz 端点的端到端实测（需 Docker）。
-- [ ] 前端练习页与真实后端的 E2E（浏览器层）验证。
+- [x] 本机跑通 `/health` + quiz 端点的端到端实测（见 `frontend/e2e/`）。
+- [x] 前端练习页与真实后端的 E2E（浏览器层）验证。
 - [ ] 题库随语料扩充：用抽取脚本批量产出 `draft`，教研组校准后并入 `candidates.json`。

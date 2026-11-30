@@ -2,13 +2,7 @@
 
 ## 1. 状态与设计原则
 
-本文件描述目标架构与当前实现的对照。**后端七个模块已有可运行实现**
-（chem / llm / agent / rag / knowledge-data / api / speech），
-API 网关已可提供 HTTP 服务；前端尚未提交。
-`backend-speech` 已实现 Edge-TTS 合成与 Fay 推送（两者均可降级），
-但**尚未开API 端点**——音频交付方式待决策（H21）。
-各模块测试数见 `interface-contract-verification.md` 与
-`development-log-2026-10.md`。
+本文件描述目标架构与当前实现的对照。后端模块（chem / llm / agent / rag / knowledge-data / api / speech / quiz / reaction）与前端 Vue 应用均已有可运行实现并通过测试。语音已落地两阶段交付端点 `POST /api/v1/speak` 与 `GET /api/v1/speak/{audio_id}`，H21 已解决。各模块测试数与契约见 `interface-contract-verification.md`、`docs/api/openapi.json` 与 `development-log-2026-10.md`。
 
 设计原则：高中课程边界优先；模型负责语言理解与组织而不是单独担任化学验证器；工具调用遵循显式输入/输出约束；语音、数字人和动画均不应阻断文本答复；云端与本地模式共享领域行为和验收集。
 
@@ -16,10 +10,10 @@ API 网关已可提供 HTTP 服务；前端尚未提交。
 
 | 层 | 组件 | 技术 | 职责 |
 | --- | --- | --- | --- |
-| 表现层 | Web 应用 | Vue 3、Vite、TailwindCSS | 文本输入、答案呈现、加载/错误状态、动画和 Fay 画面集成 |
-| 可视化层 | 分子视图 | Three.js、Molstar | 使用后端提供并通过校验的结构数据呈现球棍/填充视图及变化动画 |
+| 表现层 | Web 应用 | Vue 3、Vite、自研 CSS | 文本输入、答案呈现、加载/错误状态、动画和 Fay 画面集成 |
+| 可视化层 | 分子视图 | Three.js（Molstar 已评估未采用） | 使用后端提供并通过校验的结构数据呈现球棍/填充视图及变化动画 |
 | 可视化层 | 反应机理动画 | Three.js（复用分子视图的渲染基元） | 呈现断键/成键的逐帧 3D 动画与教材口径讲解。**已实现**：`POST /api/v1/reaction/mechanism` 由 RDKit 确定性生成帧，**不依赖 LLM/向量库**；玩家持久化网格、帧间线性插值。见 `reaction-mechanism-viz-update-plan.md` |
-| 通信层 | HTTP 客户端 | Axios | 请求 FastAPI、处理超时/取消和服务错误 |
+| 通信层 | HTTP 客户端 | fetch + ReadableStream（SSE） | 请求 FastAPI、处理超时/取消和服务错误 |
 | API 网关 | 应用服务 | FastAPI、Uvicorn、Pydantic | 输入校验、请求关联、路由、限流策略接入和响应整形（**已实现**，见 `interface-contract-verification.md`） |
 | Agent 编排 | 工具调度器 | LangChain、自定义 MCP 调度层 | 任务规划、工具选择、参数校验、结果回传、超时和失败隔离 |
 | 模型适配 | LLM Provider | langchain-openai | 以 OpenAI 兼容协议连接华为 ModelArts MaaS 或本地兼容推理服务 |
@@ -29,15 +23,15 @@ API 网关已可提供 HTTP 服务；前端尚未提交。
 | 数字人人设 | `llm/persona.py` | 教师口吻（课堂口语、点名「同学」、主动提示易错点）。**只管表达，不管事实**——功能契约（不编造答案等）与人设分层拼接，由`compose_system_prompt` 合并。开关 `XUEZHI_PERSONA_ENABLED`（**默认关**——实测对人设文本无影响，见 speech-module-verification.md §H28） |
 | 支撑 | 配置、日志、数据处理 | python-dotenv、Loguru、requests、NumPy、Pandas | 配置读取、诊断日志、HTTP 集成和批量数据处理 |
 
-系统使用 ChromaDB 作为向量数据库，LLM 底座为华为 openPangu。
+系统使用 ChromaDB 作为向量数据库（显式 cosine 距离）；默认 LLM 底座为本地 qwen2.5-7B-Instruct（GGUF + llama.cpp，OpenAI 兼容端点），云端 OpenAI 兼容服务可显式切换。
 
 ## 3. 请求主流程
 
 1. 学生通过 Vue 页面提交文本问题。
-2. Axios 将请求发送给 FastAPI；API 执行输入校验并建立请求关联标识。
+2. 前端 fetch 将请求发送给 FastAPI；API 执行输入校验并建立请求关联标识。
 3. Agent 根据问题决定是否检索高中知识、解析分子或调用其他获准工具。
 4. MCP 调度层验证工具名与参数，调用 ChromaDB、RDKit 等工具并收集结果。
-5. openPangu 根据问题、可信检索片段和结构化工具结果组织回答；工具调用和最终输出均需校验。
+5. 默认底座 qwen2.5-7B 根据问题、可信检索片段和结构化工具结果组织回答；工具调用和最终输出均需校验。
 6. FastAPI 返回解释、来源和可选可视化数据；前端展示文本及可用的分子视图。
 7. 用户启用语音且服务可用时，Fay/Edge-TTS 支路处理讲解文本；失败不应抹除文本答复。
 
@@ -64,8 +58,8 @@ API 网关已可提供 HTTP 服务；前端尚未提交。
 
 | 模式 | 模型 | 连接方式 | 适用场景 | 关键依赖 |
 | --- | --- | --- | --- | --- |
-| 云端开发 | openPangu-2.0-Flash（ModelArts MaaS） | OpenAI 兼容 API | 日常开发和联网演示 | requirements_cloud.txt、有效服务配置和网络 |
-| 本地离线演示 | openPangu-7B-Instruct，AWQ 4-bit | 本地推理适配器 | 比赛现场断网演示 | 完整依赖、模型权重、兼容的 CUDA/PyTorch/AutoAWQ 组合及足够显存 |
+| 云端开发（可选） | openPangu-2.0-flash（ModelArts MaaS） | OpenAI 兼容 API | 需要联网的演示；**非默认** | 有效服务配置和网络 |
+| 本地离线演示（默认） | qwen2.5-7B-Instruct GGUF Q4_K_M | llama.cpp server（OpenAI 兼容） | 断网演示 | 本地权重与 llama.cpp 运行时；见 `local-qwen-runtime.md` |
 
 模型名称、上下文能力、原生 Function Call 支持和硬件适配均应以实际租户权限、服务文档、模型文件及部署测试为准。512K 上下文等指标是目标服务描述，不构成端到端请求长度保证。
 
@@ -88,9 +82,9 @@ API 网关已可提供 HTTP 服务；前端尚未提交。
 - MCP 调度层采用的协议版本、传输方式、工具 schema 与权限边界。
 - API 路由、认证方式、会话存储、流式/异步任务协议。
   **部分推进（2026-10-04）**：路由与传输方式已定并实现——同步 + SSE 并存，
-  5 个路由见 `interface-contract-verification.md`。
+  12 个路由见 `docs/api/openapi.json`（22 schema / OpenAPI 3.1.0）。
   **仍未定**：认证方式（当前无鉴权）、会话存储（服务端无状态）。
-  **已知限制**：SSE 是阶段事件而非逐 token 流（`AgentLoop` 同步迭代）。
+  SSE 已实现逐 token `delta` 事件；本地 qwen 端点默认关闭流式（`XUEZHI_LLM_STREAMING` 可覆盖），此时按同步方式交付一次完整答复。见 `local-qwen-runtime.md` §7。
 - Fay SDK/服务的版本、通信协议、端口及音视频数据流向。
 - 本地模型服务适配器、权重分发/校验方式以及 RTX 5070 显存实测。
 - ChromaDB 部署方式、持久化卷、备份周期和并发访问策略。

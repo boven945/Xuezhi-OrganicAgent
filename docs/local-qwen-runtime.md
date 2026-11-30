@@ -48,7 +48,7 @@
 本机 conda base 已装 `llama-cpp-python 0.3.30`，只需补一个小依赖：
 
 ```bash
-/d/anaconda3/python.exe -m pip install starlette_context
+<Python 解释器路径> -m pip install starlette_context
 ```
 
 然后：

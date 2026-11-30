@@ -31,7 +31,7 @@
 - 对**已收录**的反应生成断键/成键 3D 机理动画：逐帧原子坐标与键状态，
   配合教材口径的讲解文字。**动画是教学示意**，坐标为 RDKit 生成的一种可能构象。
 - 通过 Fay 与 Edge-TTS 相关服务呈现语音和数字人状态；外部服务不可用时，文本解释仍应可独立阅读。
-- 云端 openPangu API 与本地 openPangu-7B-Instruct 两种模型运行模式。
+- 默认本地 qwen2.5-7B-Instruct（GGUF + llama.cpp，OpenAI 兼容端点）；云端 OpenAI 兼容 API（含 openPangu）可显式切换，非默认。
 
 ## 5. 明确不在范围内
 

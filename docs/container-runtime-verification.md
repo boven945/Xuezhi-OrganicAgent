@@ -82,7 +82,7 @@ GET /health
 
 ```text
 #实际传进容器的值（路径被展平，语义完全错误）
-PYTHONPATH=C:/Users/Lenovo/.workbuddy/binaries/PortableGit/versions/1.2.0/work/backend
+PYTHONPATH=C:/Users/<REDACTED>/.workbuddy/binaries/PortableGit/versions/1.2.0/work/backend
 ```
 
 **解法**：命令前加 `MSYS_NO_PATHCONV=1`。这与 RDKit 无关，是本机 shell 环境陷阱，容易误判为镜像缺依赖。
