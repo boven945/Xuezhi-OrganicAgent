@@ -134,7 +134,7 @@
 | **FR-06** | 语音合成（两阶段交付） | P1 | `POST /api/v1/speak` 返回 `audio_id` + `audio_url`；`GET /api/v1/speak/{id}` 返回 `audio/mpeg` > 1 KB；接口**永不返回 5xx**（除配置错误） | `api/routes.py::synthesize_speech`、`speech/service.py` | 已交付·已实测 |
 | **FR-07** | 数字人推送（可选） | P2 | `XUEZHI_FAY_ENABLED=1` 时向 `{FAY_URL}/transparent-pass` 推送；失败仅置 `digital_human_delivered=false` | `speech/fay.py` | 已交付·已实测 |
 | **FR-08** | 健康检查与就绪探针 | P0 | `/health` **恒返回 200** 且给出 4 个组件明细；`/ready` 就绪 200 / 未就绪 503 | `api/routes.py`、`api/deps.py::probe` | 已交付·已实测 |
-| **FR-09** | 统一错误语义：稳定错误码 + 中文文案 + 不泄露内部信息 | P0 | 错误体含 `code`/`message`/`retryable`/`request_id`；缺密钥返回 503 `llm_not_configured`；校验失败不回显原始 `input` | `api/errors.py`、`api/app.py` | 已交付·已实测 |
+| **FR-09** | 统一错误语义：稳定错误码 + 中文文案 + 不泄露内部信息 | P0 | 错误体含 `code`/`message`/`retryable`/`request_id`；缺密钥但知识库可用时降级为 200 + `status=partial`，两者都不可用时返回 503 `llm_not_configured`；校验失败不回显原始 `input` | `api/errors.py`、`api/app.py`、`agent/offline.py` | 已交付·已实测 |
 | **FR-10** | 限流：防滥用，不误伤探针 | P1 | 仅 `/api/*` 受限；超限返回 429 + `Retry-After`；`/health`、`/docs` 不限流 | `api/ratelimit.py` | 部分交付（多 worker 不共享，I4） |
 | **FR-11** | 课程边界与诚实降级：超纲/条件不足/工具不支持时明说 | P0 | 超纲问题给出边界说明；RDKit 不可用时 `/health` 报 `chem.ready=false` 且问答降级为仅检索 | `api/deps.py::get_agent_loop`、系统提示词 | 已交付·**待验收**（需教师评审，C1） |
 | **FR-12** | 知识库构建：语料 → 向量索引 | P0 | `python -m scripts.build_index` 成功；`--check-only` 可查条数；41 条 / 21 主题 | `scripts/build_index.py`、`knowledge/builder.py` | 已交付·已实测 |
@@ -200,7 +200,8 @@
 | 场景 | 错误码 | HTTP |
 | --- | --- | --- |
 | 输入为空/超长/格式错 | `api_invalid_input` | 400 |
-| 缺模型密钥 | `llm_not_configured` | 503 |
+| 缺模型密钥但知识库实测检索通过 | 不报错：200 + `status=partial`（本地检索模式，正文带固定标注，见 `docs/offline-fallback.md`） | 200 |
+| 缺模型密钥且知识库不可用 | `llm_not_configured` / `api_not_ready`（`/ready` 同时 503） | 503 |
 | 组件加载失败 | `api_component_unavailable` | 503 |
 | 限流 | `api_rate_limited` | 429 |
 | 结构非法 | `chem_invalid_structure` | 200（`ok=false`） |
