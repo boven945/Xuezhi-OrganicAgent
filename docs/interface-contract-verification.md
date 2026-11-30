@@ -412,7 +412,7 @@ ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE.
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `MAAS_API_KEY` | 无 | **必填**，缺失则 `/ready` 返回 503 |
+| `MAAS_API_KEY` | 无 | 本机端点可空；远端模式缺失时，若知识库实测检索通过则 `/ready` 仍 200、`/health` 为 `degraded`、问答标 `partial`，两者都不可用才 503（见 [无模型降级作答](offline-fallback.md)） |
 | `XUEZHI_STRICT_STARTUP` | `0` | 设 `1` 则配置不全时启动失败（生产建议） |
 | `XUEZHI_CORS_ORIGINS` | 空 | 逗号分隔；留空不注册 CORS |
 | `XUEZHI_RATE_LIMIT_RPS` | `1.0` | 每秒补令牌数 |
