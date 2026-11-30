@@ -17,6 +17,7 @@ import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { fetchHealth } from '../api/client'
 import type { VizData } from '../viz/types'
 import { useMoleculeStore } from '../stores'
+import MoleculeCompareView from './MoleculeCompareView.vue'
 
 /**
  * 异步组件：three.js 只在真正打开 3D 视图时才下载。
@@ -30,6 +31,7 @@ import { useMoleculeStore } from '../stores'
 const MoleculeViewer3D = defineAsyncComponent(() => import('../viz/MoleculeViewer.vue'))
 
 const mol = useMoleculeStore()
+const compareOpen = ref(false)
 
 /**
  * 后端返回的 `viz_data`，收窄为 viz 模块的契约。
@@ -223,6 +225,16 @@ function property(key: string, unit = ''): string {
     <p v-else-if="!mol.loading" class="hint">
       输入 SMILES 或点上方示例。解析在本机完成，不调用模型。
     </p>
+    <section class="compare-entry">
+      <div>
+        <strong>需要进一步比较？</strong>
+        <p>在当前结构分析之后，对照另一个分子并探索限定范围内的同分异构体。</p>
+      </div>
+      <button type="button" class="compare-entry__button" @click="compareOpen = !compareOpen">{{ compareOpen ? '收起对比' : '对比另一个分子' }}</button>
+    </section>
+    <div v-if="compareOpen" class="compare-entry__panel">
+      <MoleculeCompareView embedded :engine-available="chemAvailable !== false" />
+    </div>
   </div>
 </template>
 
@@ -447,4 +459,11 @@ function property(key: string, unit = ''): string {
   font-size: 0.75rem;
   color: var(--warning);
 }
+.compare-entry { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-top: 1px solid var(--border); padding-top: 1rem; margin-top: .25rem; }
+.compare-entry strong { font-size: .9rem; }
+.compare-entry p { margin: .2rem 0 0; color: var(--text-muted); font-size: .75rem; }
+.compare-entry__button { border: 1px solid var(--border); border-radius: .375rem; background: var(--surface-2); color: var(--text-secondary); padding: .4375rem .625rem; white-space: nowrap; cursor: pointer; font-size: .75rem; }
+.compare-entry__button:hover { border-color: var(--accent); color: var(--accent); background: var(--surface); }
+.compare-entry__panel { border: 1px solid var(--border); border-radius: .5rem; padding: .875rem; background: var(--surface); }
+@media (max-width: 640px) { .compare-entry { align-items: flex-start; flex-direction: column; } .compare-entry__panel { padding: .65rem; } }
 </style>
