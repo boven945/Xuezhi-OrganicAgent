@@ -1,5 +1,9 @@
 # 本地 qwen 推理运行时（默认模型底座）
 
+> **新人入口**：官方权重的下载命令与完整搭建顺序见[从零搭建：一步步跑起整个项目](getting-started.md) 步骤 7B；
+> 本文聚焦运行时参数、两项验证与已知限制。
+> 相关导航：[配置清单](config-deployment-checklist.md) · [本机运行指南](local-run-guide.md) · [文档总览](README.md)
+
 > 2026-11-23 起，项目**不再默认使用华为盘古（openPangu MaaS）**，改用本机
 > qwen2.5-7B-Instruct。本文档记录权重位置、运行时选择、启动与验证步骤。
 > 云端盘古仍可通过环境变量显式切回（见文末），代码零改动。
@@ -7,17 +11,17 @@
 ## 1. 为什么换
 
 - 协作者机器上没有华为云 MaaS 账号/密钥，也没有盘古权重；
-- 本地权重来源项目（`<本地权重所在项目>`）已有可在本地跑的
-  qwen2.5-7B-Instruct GGUF 权重，复用可避免重复下载 4.4GB；
+- 官方公开仓库 `Qwen/Qwen2.5-7B-Instruct-GGUF` 提供 Q4_K_M 量化权重
+  （两个分片合计约 4.7GB），任何人都能独立下载，下载命令见[从零搭建](getting-started.md) 步骤 7B；
 - 本项目 LLM 适配层本来就是通用 OpenAI 兼容客户端，切换只需改配置默认值。
 
 ## 2. 权重事实（已实测）
 
 | 项 | 值 |
 |---|---|
-| 目录 | `<本地 qwen 权重目录>` |
+| 目录 | `data/models/`（下载命令见[从零搭建](getting-started.md)） |
 | 首分片 | `qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf` |
-| 分片数 | 2（约 3.99GB + 0.69GB，合计约 4.4GB） |
+| 分片数 | 2（约 3.99GB + 690MB，合计约 4.7GB；HF 页面实测值） |
 | 格式 | GGUF V3，`general.architecture=qwen2`，量化 `Q4_K_M` |
 | 上下文 | 训练长度 131072；启动建议设 4096 |
 | 工具模板 | `tokenizer.chat_template` 内含 `{%- if tools %}` 分支（Qwen2.5 原生支持） |
@@ -107,8 +111,8 @@ XUEZHI_TOOL_HINT=      # 留空=本地自动开工具点名；云端自动关。
 - **无鉴权**：本地服务只绑 `127.0.0.1`，不要改 `0.0.0.0` 暴露到公网。
 - **CPU 推理慢**：conda base 的 llama-cpp-python wheel 无 CUDA，7B Q4 全部在 CPU；
   RTX 5070 Laptop 8GB 足以装下 4.4GB 模型，但需要 CUDA 版 llama.cpp 才能加速。
-- **跨项目路径依赖**：权重在 本地权重来源项目里，若该项目被移动/删除，需设
-  `QWEN_MODEL_PATH` 指向新位置，否则脚本报「找不到模型权重」。
+- **权重须自行下载**：权重不入仓库（`*.gguf` 被 `.gitignore` 排除），
+  默认从 `data/models/` 读取；移到别处须设 `QWEN_MODEL_PATH`，否则脚本报「找不到模型权重」。
 - **流式与工具不可兼得**：`chatml-function-calling` 下 `stream=true` + tools
   返回空流。本项目本地端点默认关流式（`XUEZHI_LLM_STREAMING`），Agent 走同步调用。
 - **7B 化学映射能力有限**：工具调用协议稳定（5/5 返回标准 `tool_calls`），

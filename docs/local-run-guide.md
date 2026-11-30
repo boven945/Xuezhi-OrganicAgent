@@ -1,5 +1,9 @@
 # 本机运行指南
 
+> **新人入口**：第一次拿到仓库请先看[从零搭建：一步步跑起整个项目](getting-started.md)。
+> 本文只针对**已经配好环境**的本机开发，不覆盖模型权重下载与索引构建。
+> 相关导航：[配置清单](config-deployment-checklist.md) · [本地 qwen](local-qwen-runtime.md) · [文档总览](README.md)
+
 本文回答一个问题：**在当前这台Windows 机器上，怎么把项目跑起来、跑测试。**
 
 2026-10-04 实测记录。所有结论都来自实跑，非推断。
@@ -21,12 +25,12 @@
 首次使用先复制配置模板：
 
 ```bash
-cp .env.example .env      # 然后填入 MAAS_API_KEY
+cp .env.example .env      # 本地 qwen 模式无需密钥
 ```
 
-**没有 `MAAS_API_KEY` 也能启动** —— 服务会起来、`/health` 与
-`/docs` 可用，只是问答接口返回 `llm_not_configured`。
-这样可以先把链路跑通再去申请密钥。
+**没有 `MAAS_API_KEY` 也能启动** —— 服务会起来、`/health` 与 `/docs` 可用。
+若知识库实测检索通过，问答返回 200 + `status=partial`（本地检索模式）；
+两者都不可用才返回 503。详见[无模型降级作答](offline-fallback.md)。
 
 ## 2. 本机实测能跑什么
 
@@ -55,6 +59,11 @@ ImportError: DLL load failed while importing rdchem:
 | **容器内跑完整后端** | **推荐**（决策 H20），化学能力完整可用，见下方 §2.1 |
 | 关闭 Smart App Control | **不建议**——且**不可逆**：微软官方明确一旦关闭，不重置或重装 Windows 就无法重新开启 |
 | 本机降级运行 | 服务正常，只是没有化学结构解析（见 §4） |
+
+> **2026-10-26 校正**：上面「被拦」的结论来自 C: 盘上的旧 venv。项目专用 venv
+> `.venv-xuezhi312`（位于 F: 盘）装的 rdkit 2026.3.6 **实测可真实
+> `from rdkit import Chem` 并生成反应帧**，本机即可跑；容器路径仍是绕开系统策略的兜底。
+> 不要从「C: 盘被拦」推导「所有环境都不可用」。
 
 > **为何容器不受管辖**：WDAC / AppLocker 管辖的是 **Windows PE 可执行文件**，
 > 对 WSL2 内的 **Linux ELF 二进制不生效**。Docker Desktop 的 WSL2 后端

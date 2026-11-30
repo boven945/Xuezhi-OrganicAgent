@@ -8,7 +8,7 @@
 
 本地 qwen2.5-7B（可切云端 OpenAI 兼容）· RAG 知识检索 · RDKit · Three.js · Edge-TTS · Fay（可选）
 
-[快速开始](#快速开始) · [功能一览](#功能一览) · [项目文档](#项目文档)
+[从零搭建](docs/getting-started.md) · [快速开始](#快速开始) · [功能一览](#功能一览) · [项目文档](#项目文档)
 
 </div>
 
@@ -63,10 +63,15 @@ FastAPI API
 
 ## 快速开始
 
+> **第一次拿到仓库？** 请直接看[从零搭建：一步步跑起整个项目](docs/getting-started.md)——
+> 它把「拿代码 → 装依赖 → 下模型 → 建索引 → 起服务 → 验收」拆成逐步命令，含失败排查与文档导航。
+> 本节仅保留最短命令摘要。
+
 ### 前置条件
 
 - Docker Desktop（Linux 容器后端）及 Docker Compose
-- 默认使用本地 qwen2.5-7B 权重与 `llama.cpp` server；若切云端 OpenAI 兼容 API，则需相应 API Key
+- 默认使用本地 qwen2.5-7B 权重与 `llama.cpp` server（官方公开 GGUF，约 5GB）；若切云端 OpenAI 兼容 API，则需相应 API Key
+- 只想先看网页可跳过模型权重：问答会走带标注的知识库原文降级，见[离线降级说明](docs/offline-fallback.md)
 
 首次启动需要准备项目使用的后端镜像 `xuezhi-chem-test`。在仓库根目录执行：
 
@@ -78,7 +83,9 @@ docker build -f backend/tests/Dockerfile.test -t xuezhi-chem-test .
 
 ```bash
 cp .env.example .env
-# 本地 qwen 模式按 docs/local-qwen-runtime.md 启动 llama.cpp server，无需 API Key
+# 必做：构建知识库索引（索引不在仓库里，漏掉则 sources 恒为空）
+docker compose run --rm api python -m scripts.build_index
+# 本地 qwen 权重下载与启动见 docs/getting-started.md 步骤 7B；无需 API Key
 # 切云端模式时才需设置 MAAS_API_KEY
 docker compose up -d
 ```
@@ -121,8 +128,8 @@ Copy-Item .env.example .env
 
 ## 验证与质量
 
-- 前端：166 项测试通过
-- 后端：752 项测试通过，40 项跳过，0 项失败
+- 前端：199 项测试通过（2026-11-30 实测）
+- 后端：核心模块与 API 契约分模块实测全绿（2026-11-30）；容器全量历史记录为 752 项通过、40 项跳过，数字随版本变化，以实际测试输出为准
 - 检索评测：top-1 为 27/33（81.8%），top-3 为 32/33（96.97%）
 
 > 检索评测集由项目组整理，样本量有限且尚未经化学教师审核；结果仅作当前工程验证参考，不代表教学效果或答案正确率保证。测试数据可能随代码变更而更新。
@@ -137,6 +144,7 @@ Copy-Item .env.example .env
 
 ## 项目文档
 
+- [从零搭建：一步步跑起整个项目](docs/getting-started.md)（新人的第一站）
 - [文档总览](docs/README.md)
 - [产品范围与验收标准](docs/product-scope.md)
 - [系统架构与组件职责](docs/architecture.md)
