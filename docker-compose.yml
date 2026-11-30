@@ -128,14 +128,30 @@ services:
       # 实测 `expected_project_id` 为 None 时不校验 meta，
       # 故直接传 `{"key": {...}}` 即可。
       #
-      # 密钥经 .env 注入，**不写进仓库文件**。
+      # ## 端点与项目默认模型对齐（2026-11-30）
+      #
+      # 项目自 2026-11-23 起默认本地 qwen2.5-7B（见 docs/local-qwen-runtime.md），
+      # 不再默认云端盘古。Fay 只做数字人播报，跟随同一底座：
+      # - `gpt_base_url` 指向宿主上的 llama.cpp server（8080）。
+      #   容器内 127.0.0.1 是容器自身，必须用 host.docker.internal，
+      #   并在本服务加 extra_hosts（见下方）。
+      # - `gpt_model_engine` 与 api 服务的 `MAAS_MODEL` 默认值一致。
+      # - `gpt_api_key` 本地端点无需真实密钥；但 Fay 在**模块导入时**
+      #   就构造 openai.OpenAI()，缺 key 会崩，故默认占位值 `local`。
+      #   三项均沿用 .env 覆盖能力：本地默认值 + 切云端时显式覆盖，
+      #   与 api 服务的 MAAS_* 口径保持一致（默认+可切，不硬锁）。
+      # - `tts_module` 暂沿用 ms_tts_sdk（仅 Fay 启用时生效，默认关闭）。
+      #   离线化改造见后续评估，此处不擅自切换。
       FAY_SYSTEM_CONF_JSON: >-
-        {"key":{"gpt_api_key":"${MAAS_API_KEY:-}",
-        "gpt_base_url":"https://api.modelarts-maas.com/openai/v1",
-        "gpt_model_engine":"openpangu-2.0-flash",
+        {"key":{"gpt_api_key":"${MAAS_API_KEY:-local}",
+        "gpt_base_url":"${MAAS_BASE_URL:-http://host.docker.internal:8080/v1}",
+        "gpt_model_engine":"${MAAS_MODEL:-qwen2.5-7b-local}",
         "tts_module":"ms_tts_sdk"}}
       # 容器内无音频设备，抑制 ALSA 刷屏（实测刷了 8 行才到真错误）
       PYTHONWARNINGS: ignore
+    # 与 api 服务同理：让 Fay 容器能访问宿主 8080 的本地 qwen。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - fay_data:/app/data
       # Fay 自带 ffmpeg 与口型分析 exe，架构相关，**不挂载宿主目录**
