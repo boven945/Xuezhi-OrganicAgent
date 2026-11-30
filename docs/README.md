@@ -50,6 +50,8 @@
 | [反应机理 3D 可视化更新规划](reaction-mechanism-viz-update-plan.md) | 开发 | 模块登记、文档同步顺序、P1–P6 阶段划分与待办清单 |
 | [习题模块](quiz-module.md) | 开发、教师 | 题目数据模型、判分口径与练习流程 |
 | [torch 移除方案评估](h8-torch-removal-evaluation.md) | 项目负责人、开发 | 云端模式是否移除 sentence-transformers 以避免 torch 的权衡分析 |
+| [无模型降级作答](offline-fallback.md) | 开发、运维、教师 | 模型不可用时以知识库原文作答；就绪语义、越界拒答与实测门槛 |
+| [体验测试报告](ux-report-2026-10-26.md) | 开发、教师 | 真实页面体验问题清单（P0/P1/P2）、复现步骤与修复建议 |
 | [安全与隐私基线](security-privacy.md) | 项目负责人、开发与运维 | 数据最小化、密钥、工具安全和事件响应要求 |
 | [前后端逻辑接口基线](interface-contract.md) | 前后端与 Agent 开发人员 | 实现前统一语义；后续由 OpenAPI 和契约测试定稿 |
 | [决策登记表](decision-register.md) | 项目负责人、开发与运维 | 集中登记未决事项、实测缺口与文档回填项 |

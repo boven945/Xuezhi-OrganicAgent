@@ -128,6 +128,30 @@ class TestHealthEndpoints:
             names = {p.name for p in probes}
             assert {"chem", "llm", "rag"} <= names
 
+    def test_verified_rag_offline_path_is_ready_without_llm(self) -> None:
+        """知识库真检索通过时，离线作答路径应被视为可服务。"""
+        from app.api.deps import ComponentProbe, ServiceRegistry
+
+        registry = ServiceRegistry(ServiceSettings())
+        registry._probe_cache = [
+            ComponentProbe("chem", True, "ok"),
+            ComponentProbe("llm", False, "LLMConfigError"),
+            ComponentProbe("rag", True, "ok", caps={"rag_verified": True}),
+            ComponentProbe("speech", True, "ok"),
+        ]
+        assert registry.is_ready() is True
+
+    def test_unverified_rag_does_not_fake_readiness(self) -> None:
+        """仅构造成功但检索失败的知识库不能让服务就绪。"""
+        from app.api.deps import ComponentProbe, ServiceRegistry
+
+        registry = ServiceRegistry(ServiceSettings())
+        registry._probe_cache = [
+            ComponentProbe("llm", False, "LLMConfigError"),
+            ComponentProbe("rag", True, "failed", caps={"rag_verified": False}),
+        ]
+        assert registry.is_ready() is False
+
     def test_rate_limit_config_is_validated(self) -> None:
         """非法限流配置应在构造期报错，而不是运行中静默失效。"""
         with pytest.raises(ValueError):
