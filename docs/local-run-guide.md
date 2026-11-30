@@ -215,8 +215,9 @@ curl --noproxy '*' http://127.0.0.1:8000/health
 | 现象 | 原因 | 处置 |
 | --- | --- | --- |
 | 启动报`应用程序控制策略已阻止此文件` | RDKit 被WDAC 拦 | 见 §2，容器内跑或接受降级 |
-| `/ready` 返回 503 | 缺 `MAAS_API_KEY` 或组件未就绪 | 看 `/health` 的组件明细 |
-| 问答报 `llm_not_configured` | 未设密钥 | 填 `.env` 后重启 |
+| `/ready` 返回 503 | 模型不可用**且**知识库实测检索未通过 | 看 `/health` 的组件明细与 `rag_verified` |
+| 问答标 `partial`、正文以「本地检索模式」开头 | 模型不可用但知识库可用（不是故障，见 [无模型降级作答](offline-fallback.md)） | 需要模型归纳时启动本机 qwen；仅查原文可直接使用 |
+| 问答报 `llm_not_configured` | 模型未配置且知识库也拿不到 | 填 `.env` 后重启，并检查索引 |
 | 问答报 `llm_auth_failed` | 密钥无效 | 核对密钥 |
 | 首次启动很慢 | 正在下载嵌入模型 | 设 `XUEZHI_EMBEDDING_PATH` 用本地权重 |
 | curl 返回 502 | 走了代理 | 加 `--noproxy '*'` |

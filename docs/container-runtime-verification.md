@@ -113,7 +113,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -p 8000:8000 \
 | --- | --- |
 | `XUEZHI_CHROMA_PATH` | 向量库目录，须指向挂载卷中的路径 |
 | `XUEZHI_EMBEDDING_PATH` | 断网演示须指定，指向本地权重目录（实测 91.4 MiB） |
-| `MAAS_API_KEY` | 缺则 `/ready` 返回 503，但服务可启动 |
+| `MAAS_API_KEY` | 本机端点可空；远端模式缺失时服务仍可启动，`/ready` 视知识库是否实测检索通过而定（详见[无模型降级作答](offline-fallback.md) §6） |
 
 **演示前检查**：容器需提前启动；嵌入模型在容器内首次加载需数秒。
 
