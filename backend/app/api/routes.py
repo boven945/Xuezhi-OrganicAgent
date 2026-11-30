@@ -37,7 +37,7 @@ import logging
 from collections.abc import Iterator
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
@@ -57,8 +57,10 @@ from app.api.models import (
     SpeechRequest,
     SpeechResponse,
     ToolInvocation,
+    WebSourceSearchResponse,
 )
 from app.api.streaming import answer_events
+from app.api.web_sources import WebSourceSearchError, search_web_sources
 from app.llm.errors import LLMNotConfiguredError
 
 logger = logging.getLogger(__name__)
@@ -142,6 +144,38 @@ def ready(registry: ServiceRegistry = Depends(get_registry)) -> JSONResponse:
 # ----------------------------------------------------------------------
 # 问答
 # ----------------------------------------------------------------------
+
+
+@router.get(
+    "/api/v1/web-sources",
+    response_model=WebSourceSearchResponse,
+    tags=["问答"],
+)
+def web_sources(
+    query: str = Query(min_length=1, max_length=200),
+) -> WebSourceSearchResponse:
+    """按当前问题联网检索知识来源。
+
+    此能力是问答的补充信息，网络故障不应让整次问答失败，因此异常被转换
+    为 ``live=false`` 的正常响应，前端可明确提示并回退到本地教材来源。
+    """
+
+    clean_query = query.strip()
+    try:
+        sources = search_web_sources(clean_query)
+    except WebSourceSearchError as exc:
+        return WebSourceSearchResponse(
+            query=clean_query,
+            sources=[],
+            live=False,
+            message=str(exc),
+        )
+    return WebSourceSearchResponse(
+        query=clean_query,
+        sources=sources,
+        live=True,
+        message="已根据当前问题联网更新",
+    )
 
 
 def _to_source_item(raw: dict[str, Any]) -> SourceItem:

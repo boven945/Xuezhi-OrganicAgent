@@ -27,7 +27,6 @@ import asyncio
 import contextlib
 import logging
 import os
-import threading
 import time
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
@@ -136,26 +135,10 @@ def create_app(settings: ServiceSettings | None = None) -> FastAPI:
         # 限流状态与惰性缓存都会分裂成两份（自查发现的一处冗余）。
         registry: ServiceRegistry = app.state.registry
 
-        # ----------------嵌入模型后台预热（实测必需） ----------------
-        # 实测（2026-10-05）：首次检索耗时 **12.5 秒**（embedding 模型
-        # 冷加载 + 权重读取），而工具超时阈值是 **15 秒**（`agent/tools.py`
-        # `timeout: float = 15.0`）——首次请求因此经常踩线甚至超时，
-        # 表现为答案里出现「检索教材知识库的工具执行超时」。
-        # 第二次起降到 **0.02–0.03 秒**，故这是**纯冷启动问题**。
-        #
-        # **为何放后台线程而不是同步加载**：
-        # lifespan 里同步加载会拖慢启动，且配置缺失时容器反复重启
-        # （见本函数 docstring）。后台线程不阻塞启动，
-        # 失败也只记日志——预热是优化，不是必需项。
-        #
-        # 用 `daemon=True`：主进程退出时该线程不会阻止退出。
-        threading.Thread(
-            target=_warmup_embedding,
-            args=(registry,),
-            name="embedding-warmup",
-            daemon=True,
-        ).start()
-
+        # ``probe()`` 本身会执行一次真实检索，因此已经完成嵌入模型预热。
+        # 这里不能再并发启动第二个预热线程：SentenceTransformer 首次加载
+        # 不是线程安全的，两个线程同时写同一缓存会偶发 JSONDecodeError，
+        # 随后失败结果又被健康探针缓存，页面就会一直误报“服务异常”。
         probes = registry.probe()
         ready = registry.is_ready()
         logger.info(

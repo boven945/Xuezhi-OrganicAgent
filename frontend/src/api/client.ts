@@ -14,6 +14,7 @@ import type {
   SourceItem,
   SourceLocatorKind,
   StreamEventName,
+  WebSourceSearchResponse,
 } from '../types/api'
 
 /**
@@ -194,6 +195,18 @@ export async function ask(question: string, signal?: AbortSignal): Promise<Answe
   return request<AnswerResponse>(
     '/api/v1/ask',
     { method: 'POST', body: JSON.stringify({ question }) },
+    signal,
+  )
+}
+
+/** 根据当前问题联网更新右侧知识来源。 */
+export async function searchWebSources(
+  query: string,
+  signal?: AbortSignal,
+): Promise<WebSourceSearchResponse> {
+  return request<WebSourceSearchResponse>(
+    `/api/v1/web-sources?query=${encodeURIComponent(query)}`,
+    { method: 'GET' },
     signal,
   )
 }

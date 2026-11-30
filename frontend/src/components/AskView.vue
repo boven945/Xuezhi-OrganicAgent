@@ -18,7 +18,10 @@ import SpeechButton from '../components/SpeechButton.vue'
 import SourceList from '../components/SourceList.vue'
 import ReactionPathView from '../components/ReactionPathView.vue'
 import KnowledgeGraphView from '../components/KnowledgeGraphView.vue'
+import ExerciseBankView from '../components/ExerciseBankView.vue'
 import { QUESTION_MAX_LENGTH, useAskStore, useHealthStore } from '../stores'
+
+const props = withDefaults(defineProps<{ shellMode?: boolean }>(), { shellMode: false })
 
 const ask = useAskStore()
 const health = useHealthStore()
@@ -67,7 +70,7 @@ const retrieved = computed(() => ask.invocations.some((i) => i.tool === 'search_
 /** 字符计数（超限时禁用提交）。 */
 const charCount = computed(() => ask.question.length)
 const overLimit = computed(() => charCount.value > QUESTION_MAX_LENGTH)
-const learningPanel = ref<'reaction' | 'knowledge' | null>(null)
+const learningPanel = ref<'reaction' | 'knowledge' | 'exercise' | null>(null)
 
 const examples = [
   '苯酚的酸性为什么比碳酸弱？',
@@ -87,7 +90,7 @@ function useExample(q: string): void {
 
 function openLearningPanel(event: Event): void {
   const panel = (event as CustomEvent).detail
-  if (panel === 'reaction' || panel === 'knowledge') learningPanel.value = panel
+  if (panel === 'reaction' || panel === 'knowledge' || panel === 'exercise') learningPanel.value = panel
 }
 
 onMounted(async () => {
@@ -98,10 +101,10 @@ onBeforeUnmount(() => window.removeEventListener('xuezhi-learning-panel', openLe
 </script>
 
 <template>
-  <div class="ask-view">
+  <div class="ask-view" :class="{ 'ask-view--shell': props.shellMode }">
     <header class="ask-view__head">
       <h2 class="ask-view__title">有机化学问答</h2>
-      <HealthBadge :health="health" />
+      <HealthBadge :health="health" :show-details="!props.shellMode" />
     </header>
 
     <!-- 提问区 -->
@@ -243,7 +246,7 @@ onBeforeUnmount(() => window.removeEventListener('xuezhi-learning-panel', openLe
         （形象为待机态）。故左列常驻，右列才按需出现。
         -->
 
-    <section class="learning-tools" aria-labelledby="learning-tools-title">
+    <section v-if="!props.shellMode" class="learning-tools" aria-labelledby="learning-tools-title">
       <div class="learning-tools__head">
         <div>
           <p class="learning-tools__eyebrow">从答案继续学习</p>
@@ -259,10 +262,14 @@ onBeforeUnmount(() => window.removeEventListener('xuezhi-learning-panel', openLe
         <button type="button" :class="{ active: learningPanel === 'knowledge' }" @click="learningPanel = learningPanel === 'knowledge' ? null : 'knowledge'">
           <strong>查看掌握图谱</strong><span>根据路径练习结果定位已测与待学知识</span>
         </button>
+        <button type="button" :class="{ active: learningPanel === 'exercise' }" @click="learningPanel = learningPanel === 'exercise' ? null : 'exercise'">
+          <strong>题库练习</strong><span>随机练习选择与填空，并即时查看解析</span>
+        </button>
       </div>
       <div v-if="learningPanel" class="learning-tools__panel">
         <ReactionPathView v-if="learningPanel === 'reaction'" embedded />
-        <KnowledgeGraphView v-else embedded />
+        <KnowledgeGraphView v-else-if="learningPanel === 'knowledge'" embedded />
+        <ExerciseBankView v-else embedded />
       </div>
     </section>
 
@@ -273,6 +280,45 @@ onBeforeUnmount(() => window.removeEventListener('xuezhi-learning-panel', openLe
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.ask-view--shell{gap:.85rem}.ask-view--shell .ask-view__head{padding-bottom:.7rem;border-bottom:1px solid var(--border)}.ask-view--shell .ask-view__title{font-size:1.05rem}.ask-view--shell .teacher{grid-template-columns:4.2rem 1fr;align-items:center}.ask-view--shell .teacher__avatar{position:static}.ask-view--shell .teacher__avatar :deep(.avatar__img){max-width:4rem}.ask-view--shell .teacher__waiting{min-height:7rem;display:flex;align-items:center;padding:1rem 1.2rem;border:1px solid var(--border);border-radius:.85rem;background:linear-gradient(135deg,#f7fbfa,#fff);color:var(--text-secondary)}.ask-view--shell .answer{padding:1rem 1.15rem;border:1px solid var(--border);border-radius:.85rem;background:#fff}.ask-view--shell .composer{position:sticky;bottom:.2rem;z-index:8;border-radius:1rem;box-shadow:0 8px 24px rgba(18,77,80,.1)}.ask-view--shell .composer__input{min-height:3.3rem;background:#fbfdfc}.ask-view--shell .examples{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}.ask-view--shell .examples__title{grid-column:1/-1}.ask-view--shell .examples__item{min-height:3.4rem;background:#f5faf9;border-color:#deedeb}@media(max-width:700px){.ask-view--shell .examples{grid-template-columns:1fr}.ask-view--shell .teacher{grid-template-columns:1fr}.ask-view--shell .teacher__avatar{display:none}}
+
+/* 工作台模式把数字人提升为独立动态形象卡片，而不是缩成头像。 */
+.ask-view--shell .teacher { grid-template-columns: minmax(12rem, 14rem) 1fr; align-items: stretch; }
+.ask-view--shell .teacher__avatar { position: relative; display: flex; min-height: 15rem; justify-content: center; overflow: hidden; padding: 1rem; border: 1px solid #dcefeb; border-radius: 1rem; background: radial-gradient(circle at 50% 38%, #fff 0 28%, #eaf8f5 65%, #d9f1ed 100%); }
+.ask-view--shell .teacher__avatar::before,
+.ask-view--shell .teacher__avatar::after { content: ''; position: absolute; border: 1px solid rgb(21 152 142 / 16%); border-radius: 50%; pointer-events: none; }
+.ask-view--shell .teacher__avatar::before { width: 10rem; height: 10rem; top: 2rem; left: 50%; transform: translateX(-50%); }
+.ask-view--shell .teacher__avatar::after { width: 13rem; height: 13rem; top: .5rem; left: 50%; transform: translateX(-50%); border-style: dashed; }
+.ask-view--shell .teacher__avatar :deep(.avatar__figure) { z-index: 1; max-width: 12rem; animation: teacher-float 3.2s ease-in-out infinite; }
+.ask-view--shell .teacher__avatar :deep(.avatar__img) { max-width: 12rem; filter: drop-shadow(0 .8rem 1rem rgb(20 78 81 / 18%)); opacity: 1; }
+.ask-view--shell .teacher__avatar :deep(.avatar__hint) { z-index: 2; padding: .25rem .7rem; border: 1px solid #cce9e4; border-radius: 1rem; background: rgb(255 255 255 / 82%); color: #28726d; font-size: .76rem; font-weight: 700; }
+.ask-view--shell .teacher__waiting { min-height: 15rem; padding: 1.2rem 1.4rem; font-size: .95rem; line-height: 1.8; }
+.ask-view--shell .answer { min-height: 15rem; }
+@keyframes teacher-float { 0%, 100% { transform: translateY(0) rotate(-.4deg); } 50% { transform: translateY(-.5rem) rotate(.5deg); } }
+@media (prefers-reduced-motion: reduce) { .ask-view--shell .teacher__avatar :deep(.avatar__figure) { animation: none; } }
+@media (max-width: 700px) {
+  .ask-view--shell .teacher__avatar { display: flex; min-height: 11rem; }
+  .ask-view--shell .teacher__avatar :deep(.avatar__figure),
+  .ask-view--shell .teacher__avatar :deep(.avatar__img) { max-width: 8.5rem; }
+  .ask-view--shell .teacher__waiting { min-height: auto; }
+}
+
+/* 形象保持透明独立：不使用人物背后的卡片、圆环或底色。 */
+.ask-view--shell .teacher { grid-template-columns: minmax(15rem, 17rem) 1fr; }
+.ask-view--shell .teacher__avatar { overflow: visible; min-height: 16rem; padding: .25rem; border: 0; border-radius: 0; background: transparent; }
+.ask-view--shell .teacher__avatar::before,
+.ask-view--shell .teacher__avatar::after { display: none; }
+.ask-view--shell .teacher__avatar :deep(.avatar__figure),
+.ask-view--shell .teacher__avatar :deep(.avatar__img) { max-width: 16rem; }
+.ask-view--shell .teacher__avatar :deep(.avatar__img) { filter: none; }
+.ask-view--shell .teacher__avatar :deep(.avatar__hint) { display: none; }
+@media (max-width: 700px) {
+  .ask-view--shell .teacher { grid-template-columns: 1fr; }
+  .ask-view--shell .teacher__avatar { min-height: 13rem; }
+  .ask-view--shell .teacher__avatar :deep(.avatar__figure),
+  .ask-view--shell .teacher__avatar :deep(.avatar__img) { max-width: 12.5rem; }
 }
 
 .learning-tools { margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1rem; }

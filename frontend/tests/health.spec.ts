@@ -90,6 +90,33 @@ describe('健康徽章认得后端真实取值', () => {
     expect(wrapper.find('.health').attributes('data-status')).toBe('warn')
   })
 
+  it('仅云端模型缺失但本地知识库可用时 → 本地知识模式（绿）', () => {
+    const components: ComponentStatus[] = [
+      { name: 'chem', ready: true, detail: 'RDKit 就绪' },
+      { name: 'llm', ready: false, detail: 'LLMConfigError' },
+      { name: 'rag', ready: true, detail: '检索实测命中 1 条', caps: { rag_verified: true } },
+      { name: 'speech', ready: true, detail: 'tts=可用 fay=未启用', caps: { tts: true, fay: false, tts_verified: true } },
+    ]
+    const wrapper = mount(HealthBadge, {
+      props: { health: makeHealth({ status: 'degraded', components }) },
+    })
+    expect(wrapper.find('.health__text').text()).toBe('本地知识模式')
+    expect(wrapper.find('.health').attributes('data-status')).toBe('ok')
+  })
+
+  it('本地模式下若化学组件也不可用，仍应显示部分降级', () => {
+    const components: ComponentStatus[] = [
+      { name: 'chem', ready: false, detail: 'RDKit 不可用' },
+      { name: 'llm', ready: false, detail: 'LLMConfigError' },
+      { name: 'rag', ready: true, detail: '检索实测命中 1 条', caps: { rag_verified: true } },
+    ]
+    const wrapper = mount(HealthBadge, {
+      props: { health: makeHealth({ status: 'degraded', components }) },
+    })
+    expect(wrapper.find('.health__text').text()).toBe('部分降级')
+    expect(wrapper.find('.health').attributes('data-status')).toBe('warn')
+  })
+
   it('not_ready → 服务异常（红）', () => {
     const wrapper = mount(HealthBadge, { props: { health: makeHealth({ status: 'not_ready' }) } })
     expect(wrapper.find('.health__text').text()).toBe('服务异常')

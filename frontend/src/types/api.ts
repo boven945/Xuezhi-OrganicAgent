@@ -46,6 +46,21 @@ export interface SourceItem {
   review_status: string
 }
 
+/** 随当前问题联网检索得到的可点击来源。 */
+export interface WebSourceItem {
+  title: string
+  url: string
+  snippet: string
+  provider: string
+}
+
+export interface WebSourceSearchResponse {
+  query: string
+  sources: WebSourceItem[]
+  live: boolean
+  message: string
+}
+
 /** 一次工具调用的记录。 */
 export interface ToolInvocation {
   /** 工具名，取值受后端工具白名单限制。 */

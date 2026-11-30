@@ -546,6 +546,78 @@
         ],
         "title": "VisualizationHint",
         "type": "object"
+      },
+      "WebSourceItem": {
+        "additionalProperties": false,
+        "description": "联网检索得到的可点击知识来源。",
+        "properties": {
+          "provider": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          },
+          "snippet": {
+            "default": "",
+            "maxLength": 240,
+            "title": "Snippet",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "provider"
+        ],
+        "title": "WebSourceItem",
+        "type": "object"
+      },
+      "WebSourceSearchResponse": {
+        "additionalProperties": false,
+        "description": "联网来源检索结果；失败也返回 200，避免影响主问答。",
+        "properties": {
+          "live": {
+            "title": "Live",
+            "type": "boolean"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Message",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 200,
+            "title": "Query",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/WebSourceItem"
+            },
+            "maxItems": 5,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "live"
+        ],
+        "title": "WebSourceSearchResponse",
+        "type": "object"
       }
     }
   },
@@ -757,6 +829,51 @@
         "summary": "Get Speech Audio",
         "tags": [
           "语音"
+        ]
+      }
+    },
+    "/api/v1/web-sources": {
+      "get": {
+        "description": "按当前问题联网检索知识来源。\n\n此能力是问答的补充信息，网络故障不应让整次问答失败，因此异常被转换\n为 ``live=false`` 的正常响应，前端可明确提示并回退到本地教材来源。",
+        "operationId": "web_sources_api_v1_web_sources_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Query",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSourceSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Web Sources",
+        "tags": [
+          "问答"
         ]
       }
     },
