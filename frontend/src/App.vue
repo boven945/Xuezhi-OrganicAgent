@@ -6,7 +6,7 @@
  * 机理动画（Agent 命中后自动跳转）、后端判分习题、免责声明。
  * 刻意不引入 vue-router：当前视图互斥显示，路由会带来无意义的刷新状态。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { searchWebSources } from './api/client'
 import AskView from './components/AskView.vue'
@@ -65,6 +65,17 @@ function openLearning(panel: LearningPanel): void {
   openWorkspace('learn')
 }
 
+/**
+ * 融合桥：知识图谱里的「前往路径练习」会派发 `xuezhi-learning-panel`。
+ * main 原由 AskView 的学习深化区接收；工作台模式下该区隐藏，
+ * 必须由外壳接住并切到知识学习中心，否则按钮点了没反应（实测断链）。
+ */
+function onLearningPanel(event: Event): void {
+  const panel = (event as CustomEvent).detail
+  if (panel === 'reaction' || panel === 'knowledge') openLearning(panel)
+}
+onMounted(() => window.addEventListener('xuezhi-learning-panel', onLearningPanel))
+
 async function updateWebSources(query: string): Promise<void> {
   sourceController?.abort()
   const controller = new AbortController()
@@ -120,6 +131,7 @@ watch(
 onBeforeUnmount(() => {
   if (sourceTimer) clearTimeout(sourceTimer)
   sourceController?.abort()
+  window.removeEventListener('xuezhi-learning-panel', onLearningPanel)
 })
 </script>
 
