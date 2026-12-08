@@ -628,8 +628,13 @@ class TestRegistryFields:
         from app.api.deps import ServiceRegistry
         from app.llm.config import LLMConfigError
 
-        # 显式固定前提：无论宿主环境是否配了 key，都当作"未配置"
+        # 显式固定前提：无论宿主环境是否配了 key 或指向本地 qwen，
+        # 都当作"远端端点 + 未配置" —— 本地端点允许空 key（填 local），
+        # 只有远端端点无 key 才会抛 LLMConfigError。
         monkeypatch.delenv("MAAS_API_KEY", raising=False)
+        monkeypatch.setenv(
+            "MAAS_BASE_URL", "https://api.modelarts-maas.com/openai/v1"
+        )
 
         with pytest.raises(LLMConfigError):
             ServiceRegistry().get_llm_config()
