@@ -18,6 +18,33 @@ from .models import QuizBankFile, QuizQuestion, QuestionType
 #: 容器内默认路径（宿主 ./data 挂载到 /work/data）。
 DEFAULT_QUIZ_PATH = "/work/data/quizzes/candidates.json"
 
+#: 本机开发路径：仓库内随代码分发的题库。
+#: 不设 ``XUEZHI_QUIZ_PATH`` 且容器路径不存在时回退到这里，
+#: 否则本机按文档启动会得到空题库（判分练习显示"暂无题目"）。
+LOCAL_QUIZ_PATH = Path(__file__).resolve().parents[3] / "data" / "quizzes" / "candidates.json"
+
+
+def _resolve_quiz_path(path: str | Path | None) -> Path | None:
+    """按优先级定位题库；找不到返回 None 由调用方降级为空库。
+
+    优先级：显式参数 > 环境变量 > 容器默认路径 > 仓库内路径。
+    显式配置（参数/env）指向的文件若不存在，**不静默回退**到别的题库——
+    配置笔误应当表现为"暂无题目"而不是悄悄用另一份题。
+    """
+    if path is not None:
+        candidate = Path(path)
+        return candidate if candidate.is_file() else None
+
+    configured = os.environ.get("XUEZHI_QUIZ_PATH")
+    if configured:
+        candidate = Path(configured)
+        return candidate if candidate.is_file() else None
+
+    for candidate in (Path(DEFAULT_QUIZ_PATH), LOCAL_QUIZ_PATH):
+        if candidate.is_file():
+            return candidate
+    return None
+
 
 class QuizBank:
     """内存题库。
@@ -39,9 +66,9 @@ class QuizBank:
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> "QuizBank":
-        """从 JSON 文件加载题库。"""
-        p = Path(path or os.environ.get("XUEZHI_QUIZ_PATH", DEFAULT_QUIZ_PATH))
-        if not p.is_file():
+        """从 JSON 文件加载题库（本机自动回退仓库内题库）。"""
+        p = _resolve_quiz_path(path)
+        if p is None:
             # 文件缺失不致命：练习功能降级为「暂无题目」
             return cls([], index_version="unversioned")
         raw = json.loads(p.read_text(encoding="utf-8"))
@@ -80,4 +107,4 @@ class QuizBank:
         return qs
 
 
-__all__ = ["DEFAULT_QUIZ_PATH", "QuizBank"]
+__all__ = ["DEFAULT_QUIZ_PATH", "LOCAL_QUIZ_PATH", "QuizBank"]
