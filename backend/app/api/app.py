@@ -27,7 +27,6 @@ import asyncio
 import contextlib
 import logging
 import os
-import threading
 import time
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
@@ -137,26 +136,22 @@ def create_app(settings: ServiceSettings | None = None) -> FastAPI:
         # 限流状态与惰性缓存都会分裂成两份（自查发现的一处冗余）。
         registry: ServiceRegistry = app.state.registry
 
-        # ----------------嵌入模型后台预热（实测必需） ----------------
-        # 实测（2026-10-05）：首次检索耗时 **12.5 秒**（embedding 模型
-        # 冷加载 + 权重读取），而工具超时阈值是 **15 秒**（`agent/tools.py`
-        # `timeout: float = 15.0`）——首次请求因此经常踩线甚至超时，
-        # 表现为答案里出现「检索教材知识库的工具执行超时」。
-        # 第二次起降到 **0.02–0.03 秒**，故这是**纯冷启动问题**。
+        # ----------------嵌入模型预热：只由 probe() 独占完成 ----------------
+        # 历史背景（2026-10-05）：首次检索耗时 12.5 秒（embeddings 冷加载），
+        # 工具超时阈值 15 秒，首次请求常踩线超时。故曾在此另起后台线程
+        # 调 `_warmup_embedding()` 预加载。
         #
-        # **为何放后台线程而不是同步加载**：
-        # lifespan 里同步加载会拖慢启动，且配置缺失时容器反复重启
-        # （见本函数 docstring）。后台线程不阻塞启动，
-        # 失败也只记日志——预热是优化，不是必需项。
+        # **2026-12-08 移除该后台线程**（合入 hyf e15d900 的实测修复）：
+        # `registry.probe()` 内部对 rag 组件执行 `store.query("乙醇的分子式")`
+        # 真检索，本身就会触发嵌入模型首次加载——即预热已被 probe 覆盖。
+        # 两者并发时，SentenceTransformer 首次加载并非线程安全：
+        # 两个线程同时写同一份缓存会偶发 JSONDecodeError，失败结果又被
+        # 健康探针缓存，页面因此长期误报「服务异常」。
+        # 联网核实（SentenceTransformer 生产实践 / 社区 issue #193）同样指出
+        # 首次加载需加锁、避免并发初始化。
         #
-        # 用 `daemon=True`：主进程退出时该线程不会阻止退出。
-        threading.Thread(
-            target=_warmup_embedding,
-            args=(registry,),
-            name="embedding-warmup",
-            daemon=True,
-        ).start()
-
+        # `_warmup_embedding()` 保留为显式预热入口（有单测覆盖），
+        # 但不再在 lifespan 里并发启动——预热由紧随其后的 probe() 独占完成。
         probes = registry.probe()
         ready = registry.is_ready()
         logger.info(

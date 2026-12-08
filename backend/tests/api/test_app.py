@@ -636,23 +636,35 @@ class TestRegistryFields:
 
 
 class TestEmbeddingWarmup:
-    """嵌入模型后台预热（实测修复「工具执行超时」）。
+    """嵌入模型预热（实测修复「工具执行超时」）。
 
-    ## 为什么需要这个
+    ## 为什么需要预热
 
-    实测（2026-10-05）：**首次检索12.7 秒**（含访问 HuggingFace
-    校验权重），而工具超时阈值是 **15 秒**
-    （``app.agent.tools`` 的 ``timeout: float = 15.0``）——
-    首次请求因此踩线，答案里出现「检索工具执行超时」。
+    实测（2026-10-05）：首次检索 12.7 秒（含嵌入模型冷加载），
+    工具超时阈值 15 秒，首次请求因此踩线超时；第二次起降到 0.02 秒。
+    这是**纯冷启动问题**，预热即可解决。
 
-    第二次起降到 **0.02 秒**，故这是**纯冷启动问题**，
-    预热即可解决。
+    ## 为什么 2026-12-08 移除后台线程
 
-    ## 为什么放后台线程
-
-    lifespan 里同步加载会拖慢启动，且配置缺失时容器反复重启
-    （见 ``create_app.lifespan`` 的 docstring）。
+    ``registry.probe()`` 内部对 rag 执行真检索（``store.query``），
+    本身就触发嵌入模型首次加载。原先 lifespan 里另起的后台线程
+    与之并发，两个线程首次写同一缓存会偶发 JSONDecodeError，
+    失败结果又被健康探针缓存，页面长期误报「服务异常」。
+    现改为**只由 probe() 独占预热**；``_warmup_embedding`` 保留为
+    显式入口（下方用例覆盖），不再在 lifespan 并发启动。
     """
+
+    def test_lifespan_不再并发启动预热线程(self) -> None:
+        """回归：防止后台线程被加回，与 probe() 形成并发首次加载竞态。"""
+        import inspect
+
+        from app.api import app as app_mod
+
+        src = inspect.getsource(app_mod.create_app)
+        assert "threading.Thread" not in src, (
+            "lifespan 不应再启动并发预热线程——probe() 已独占预热"
+        )
+        assert "registry.probe()" in src
 
     def test_预热函数存在(self) -> None:
         from app.api.app import _warmup_embedding
