@@ -4,9 +4,11 @@
 
 > **文档口径（2026-10-05 统一）**
 >
-> 本仓库**已包含前后端完整源码**（`backend/` 55 个 Python 模块、
-> `frontend/` 23 个 TS/Vue 模块）、测试与 Docker 编排。
+> 本仓库**已包含前后端完整源码**（`backend/app/` 57 个 Python 模块、
+> `frontend/src/` 32 个 TS/Vue 模块）、测试与 Docker 编排。
 > 各验证文档记录的都是**实跑结论**，不是计划。
+> 模块数随迭代变化，以 `find backend/app -name '*.py' | wc -l` 与
+> `find frontend/src \( -name '*.ts' -o -name '*.vue' \) | wc -l` 实测为准。
 >
 > 文档中仍标「目标设计」「未实现」「本机不可用」的条目，
 > 是**确实尚未交付或受环境限制**的，请勿当作已交付能力对外描述。

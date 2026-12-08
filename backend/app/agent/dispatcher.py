@@ -26,7 +26,7 @@ import logging
 import time
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-from typing import Any, Callable
+from typing import Any
 
 from .errors import AgentStepLimitError, ToolError
 from .tools import ToolRegistry, ToolResult, validate_arguments

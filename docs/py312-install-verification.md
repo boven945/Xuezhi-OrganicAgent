@@ -130,6 +130,8 @@ ImportError: DLL load failed while importing cygrpc:
 
 - 对项目依赖选型**无影响**，chromadb 与 Python 3.12 兼容性已由 dry-run 验证
 - 本机无法运行 chromadb（gRPC 通信层不可用）
+  （**状态更新 2026-10-26**：项目专用 venv `.venv-xuezhi312` 已实证 chromadb 可用；
+  本条仅记录 2026-10-04 当时 C: 盘环境的结果，不代表当前结论）
 - 演示/开发环境若同样受限，需将 grpcio 加入 WDAC 策略白名单，
   或改用不受策略影响的部署环境
 - **待确认**：演示用的 Linux 目标机是否有同类策略（登记为 H11）

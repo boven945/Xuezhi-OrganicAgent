@@ -239,6 +239,12 @@ node e2e/verify-viz.mjs
 > **本机无法验证 3D**：RDKit 的 C++ 扩展被应用控制策略拦截，
 > `/api/v1/molecule` 返回 503。故 E2E 必须在容器后端下跑。
 > 这也意味着**演示机的环境必须先确认**（见决策登记表 I7）。
+>
+> **状态更新（2026-10-26）**：上述限制仅适用于 C: 盘上的旧 venv。
+> 项目专用 `.venv-xuezhi312`（Python 3.12，F: 盘）的 `rdkit 2026.3.6`
+> 已实证可本机加载并生成反应帧，`backend/tests/reaction/test_e2e.py` 全绿；
+> 本机可直接跑 3D E2E，容器降为兜底。详见[本机运行指南](local-run-guide.md) §2
+> 与[需求基线](requirements-baseline.md) TC-03。
 
 ---
 
