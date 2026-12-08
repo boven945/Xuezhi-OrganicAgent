@@ -46,6 +46,22 @@ export interface SourceItem {
   review_status: string
 }
 
+/** 联网检索的可点击来源——补充参考，非讲义依据，不参与答案生成。 */
+export interface WebSourceItem {
+  title: string
+  url: string
+  snippet: string
+  provider: string
+}
+
+/** 联网来源检索结果；网络失败时后端仍返回 200 + `live:false`。 */
+export interface WebSourceSearchResponse {
+  query: string
+  sources: WebSourceItem[]
+  live: boolean
+  message: string
+}
+
 /** 一次工具调用的记录。 */
 export interface ToolInvocation {
   /** 工具名，取值受后端工具白名单限制。 */
