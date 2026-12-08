@@ -20,6 +20,7 @@ import type {
   QuizExplainResponse,
   ReactionMechanismResponse,
   ReactionListResponse,
+  WebSourceSearchResponse,
 } from '../types/api'
 
 /**
@@ -200,6 +201,23 @@ export async function ask(question: string, signal?: AbortSignal): Promise<Answe
   return request<AnswerResponse>(
     '/api/v1/ask',
     { method: 'POST', body: JSON.stringify({ question }) },
+    signal,
+  )
+}
+
+/**
+ * 按当前问题检索补充性的联网来源。
+ *
+ * 仅作参考展示，不参与答案生成；断网时后端返回 `live:false` 的 200，
+ * 界面据此回退到本地讲义来源。
+ */
+export async function searchWebSources(
+  query: string,
+  signal?: AbortSignal,
+): Promise<WebSourceSearchResponse> {
+  return request<WebSourceSearchResponse>(
+    `/api/v1/web-sources?query=${encodeURIComponent(query)}`,
+    { method: 'GET' },
     signal,
   )
 }

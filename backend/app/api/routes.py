@@ -37,7 +37,7 @@ import logging
 from collections.abc import Iterator
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import ValidationError
@@ -59,8 +59,10 @@ from app.api.models import (
     SpeechResponse,
     ToolInvocation,
     VisualizationHint,
+    WebSourceSearchResponse,
 )
 from app.api.streaming import answer_events
+from app.api.web_sources import WebSourceSearchError, search_web_sources
 from app.llm.errors import LLMNotConfiguredError, LLMUpstreamError
 
 logger = logging.getLogger(__name__)
@@ -144,6 +146,40 @@ def ready(registry: ServiceRegistry = Depends(get_registry)) -> JSONResponse:
 # ----------------------------------------------------------------------
 # 问答
 # ----------------------------------------------------------------------
+
+
+@router.get(
+    "/api/v1/web-sources",
+    response_model=WebSourceSearchResponse,
+    tags=["问答"],
+)
+def web_sources(
+    query: str = Query(min_length=1, max_length=200),
+) -> WebSourceSearchResponse:
+    """按当前问题检索**补充性**联网知识来源。
+
+    定位：讲义仍是唯一教学依据；本端点返回的是可点击的在线参考，
+    供学生自行核查，不参与答案生成，也不改变 answer 的证据链。
+
+    网络故障不应让主问答失败：异常被转成 ``live=false`` 的 200 响应，
+    前端据此回退到本地教材来源（见 docs/web-sources.md）。
+    """
+    clean_query = query.strip()
+    try:
+        sources = search_web_sources(clean_query)
+    except WebSourceSearchError as exc:
+        return WebSourceSearchResponse(
+            query=clean_query,
+            sources=[],
+            live=False,
+            message=str(exc),
+        )
+    return WebSourceSearchResponse(
+        query=clean_query,
+        sources=sources,
+        live=True,
+        message="已根据当前问题联网更新",
+    )
 
 
 def _to_source_item(raw: dict[str, Any]) -> SourceItem:

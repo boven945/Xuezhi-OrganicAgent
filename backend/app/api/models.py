@@ -94,6 +94,28 @@ class SourceItem(BaseModel):
     review_status: str = Field(default="unknown", max_length=64)
 
 
+class WebSourceItem(BaseModel):
+    """联网检索得到的可点击知识来源（补充参考，非讲义依据）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=160)
+    url: str = Field(min_length=1, max_length=512)
+    snippet: str = Field(default="", max_length=240)
+    provider: str = Field(min_length=1, max_length=64)
+
+
+class WebSourceSearchResponse(BaseModel):
+    """联网来源检索结果；失败也返回 200，避免影响主问答。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(max_length=200)
+    sources: list[WebSourceItem] = Field(default_factory=list, max_length=5)
+    live: bool
+    message: str = Field(default="", max_length=160)
+
+
 class ToolInvocation(BaseModel):
     """一次工具调用的结果记录。
 
