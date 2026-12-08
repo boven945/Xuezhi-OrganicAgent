@@ -9,12 +9,13 @@
 import { ref, watch } from 'vue'
 
 import AskView from './components/AskView.vue'
+import ExerciseBankView from './components/ExerciseBankView.vue'
 import MoleculeView from './components/MoleculeView.vue'
 import QuizPractice from './components/QuizPractice.vue'
 import ReactionMechanism from './components/ReactionMechanism.vue'
 import { useAskStore } from './stores'
 
-type Tab = 'ask' | 'molecule' | 'practice' | 'mechanism'
+type Tab = 'ask' | 'molecule' | 'practice' | 'mechanism' | 'exercise'
 
 const ask = useAskStore()
 
@@ -23,8 +24,9 @@ const tab = ref<Tab>('ask')
 const tabs: { id: Tab; label: string; hint: string }[] = [
   { id: 'ask', label: '问答', hint: '检索讲义并作答' },
   { id: 'molecule', label: '分子解析', hint: 'SMILES 结构与官能团' },
-  { id: 'practice', label: '习题', hint: '自测巩固知识点' },
+  { id: 'practice', label: '习题', hint: '后端判分 + 错题讲解' },
   { id: 'mechanism', label: '反应机理', hint: '断键成键 3D 动画' },
+  { id: 'exercise', label: '专项题库', hint: '自建题库刷题（待教师审核）' },
 ]
 
 /**
@@ -86,6 +88,7 @@ watch(
       <AskView v-if="tab === 'ask'" />
       <MoleculeView v-else-if="tab === 'molecule'" />
       <QuizPractice v-else-if="tab === 'practice'" />
+      <ExerciseBankView v-else-if="tab === 'exercise'" />
       <ReactionMechanism v-else :reaction-id="ask.mechanismReactionId" />
     </main>
 
