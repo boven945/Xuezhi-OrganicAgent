@@ -151,7 +151,12 @@ class ServiceSettings:
             cors_origins=origins,
             rate_limit_rps=_num("XUEZHI_RATE_LIMIT_RPS", 1.0),
             rate_limit_burst=int(_num("XUEZHI_RATE_LIMIT_BURST", 8)),
-            request_timeout=_num("XUEZHI_REQUEST_TIMEOUT", 120.0),
+            # 本地 7B CPU 推理单次可达 80–90 秒，120 秒默认值会误报 llm_timeout。
+            # 推理在独立 qwen 服务进程中执行，API 侧只是 HTTP 等待；本项目是
+            # 低并发教学演示（rate_limit_rps 默认 1.0），放宽可接受。
+            # 高并发部署应改用任务队列 + 202/状态查询，不要单靠加长同步超时。
+            # 云端模型可显式设 XUEZHI_REQUEST_TIMEOUT=120 收紧。
+            request_timeout=_num("XUEZHI_REQUEST_TIMEOUT", 300.0),
             retrieval_threshold=threshold,
             retrieval_top_k=int(_num("XUEZHI_RETRIEVAL_TOP_K", 4)),
             chroma_path=_get("XUEZHI_CHROMA_PATH") or "data/chroma",

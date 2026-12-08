@@ -36,8 +36,20 @@ import type {
  */
 export const API_BASE: string = (import.meta.env?.VITE_API_BASE_URL as string | undefined) ?? ''
 
-/** 单次请求超时（毫秒）。 */
-const REQUEST_TIMEOUT_MS = 120_000
+/**
+ * 单次请求超时（毫秒）。
+ *
+ * 本地 7B CPU 推理单次可达 80–90 秒（prompt eval 慢），120 秒会让
+ * 正常回答误报 `llm_timeout`；默认放宽到 5 分钟并允许环境覆盖。
+ * 云端模型延迟低，可设 `VITE_REQUEST_TIMEOUT_MS=120000` 收紧。
+ */
+function resolveTimeoutMs(): number {
+  const raw = import.meta.env?.VITE_REQUEST_TIMEOUT_MS as string | undefined
+  if (!raw) return 300_000
+  const value = Number(raw)
+  return Number.isFinite(value) && value > 0 ? value : 300_000
+}
+const REQUEST_TIMEOUT_MS = resolveTimeoutMs()
 
 /**
  * 把「用户取消」与「超时」组合成一个信号。
