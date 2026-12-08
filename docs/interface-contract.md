@@ -2,7 +2,7 @@
 
 ## 1. 文档性质
 
-本文件定义前端、FastAPI 和 Agent 之间共享的逻辑语义，是**语义基线**而非实现清单。**字段的最终实现以 [`api/openapi.json`](api/openapi.json)（12 路径 / 22 schema / OpenAPI 3.1.0）、契约测试与本文档 §7 的映射为准**；本文中的字段名为语义名称，可能与 JSON 键名不同（例如逻辑"答复正文"在实现中是 `answer`/`explanation`，流式 `result` 事件使用 `explanation`，详见 §7）。本文保留实现前评审的历史结构，便于追溯字段语义的由来。
+本文件定义前端、FastAPI 和 Agent 之间共享的逻辑语义，是**语义基线**而非实现清单。**字段的最终实现以 [`api/openapi.json`](api/openapi.json)（13 路径 / 24 schema / OpenAPI 3.1.0）、契约测试与本文档 §7 的映射为准**；本文中的字段名为语义名称，可能与 JSON 键名不同（例如逻辑"答复正文"在实现中是 `answer`/`explanation`，流式 `result` 事件使用 `explanation`，详见 §7）。本文保留实现前评审的历史结构，便于追溯字段语义的由来。
 
 ## 2. 交互操作
 

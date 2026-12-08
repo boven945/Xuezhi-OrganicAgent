@@ -40,7 +40,7 @@
 | 事实 | 设计文档口径 | 代码 / 验证依据 | 核对 |
 | --- | --- | --- | --- |
 | 注册工具 4 个 | `parse_smiles`、`describe_molecule`、`search_knowledge`、`find_reaction_mechanism` | `agent/tools.py`、`knowledge_tools.py`、`reaction_tools.py` | ✅ 一致 |
-| 后端端点 12 个 | 12 端点 / 22 schema | `api/routes.py`、`quiz/routes.py`、`reaction/routes.py` 共 12 个路由装饰器 | ✅ 端点数一致（schema 数以 OpenAPI 导出为准） |
+| 后端端点 13 个 | 13 端点 / 24 schema | `api/routes.py`、`quiz/routes.py`、`reaction/routes.py`、`api/web_sources.py` 共 13 个路由装饰器 | ✅ 端点数一致（schema 数以 OpenAPI 导出为准） |
 | 知识语料 | 41 条 / 21 主题 | `organic-corpus-verification.md` §1 | ✅ 一致 |
 | 本地模型 | `qwen2.5-7b-local`，llama.cpp，OpenAI 兼容 `127.0.0.1:8080/v1` | `local-qwen-runtime.md`（2026-11-23 切本地 qwen） | ✅ 一致 |
 | 嵌入模型 | `BAAI/bge-small-zh`，512 维、已归一化 | `embedding-model-verification.md`、H17 | ✅ 一致 |

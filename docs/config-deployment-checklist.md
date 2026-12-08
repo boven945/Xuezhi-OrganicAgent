@@ -326,7 +326,7 @@ docker compose --profile fay up -d fay
 - [ ] `POST /api/v1/ask {"question":"苯酚为什么具有弱酸性？"}` → 200，`sources` 非空（**空数组说明索引没建**）
 - [ ] `POST /api/v1/ask/stream` → 收到 `meta` 事件后持续收到 `delta`
 - [ ] `POST /api/v1/speak` + `GET /api/v1/speak/{id}` → 音频 > 1 KB
-- [ ] `python -m scripts.export_openapi --check` → 无漂移（12 端点 / 22 schema）
+- [ ] `python -m scripts.export_openapi --check` → 无漂移（13 端点 / 24 schema）
 - [ ] `docker run --rm xuezhi-chem-test` → 0 failed（期望 752 passed / 40 skipped）
 - [ ] `git status` → 无 `.env`、无 `data/chroma/`、无密钥
 

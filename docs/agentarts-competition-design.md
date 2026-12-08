@@ -217,7 +217,7 @@ flowchart TD
 | 对话体验 | 开场白、推荐问题、追问、音色、显示引用和归属、内容审核 | 平台官方提供的对话体验配置项 |
 | 记忆 | 学习偏好与上下文变量 | 平台「为应用添加记忆 / 聊天记忆技能」 |
 
-**接口契约**：平台发布为 Open API 后，前端按现有契约消费 `answer` / `sources` / `visualizations` 与逐 token `delta` 事件；本地原型的契约已由 OpenAPI 文件与测试固定（12 端点 / 22 schema），迁移时以契约为验收门禁，而非改前端硬编码。
+**接口契约**：平台发布为 Open API 后，前端按现有契约消费 `answer` / `sources` / `visualizations` 与逐 token `delta` 事件；本地原型的契约已由 OpenAPI 文件与测试固定（13 端点 / 24 schema），迁移时以契约为验收门禁，而非改前端硬编码。
 
 ### 4.5 安全与降级
 
