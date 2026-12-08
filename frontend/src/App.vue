@@ -53,6 +53,11 @@ const navItems: { id: Workspace; label: string; aria: string; icon: string }[] =
 const title = computed(() => navItems.find((item) => item.id === workspace.value)?.label ?? '')
 const recentHistory = computed(() => [...ask.history].reverse().slice(0, 5))
 
+/** 命令面板快捷键提示按平台显示：macOS 是 ⌘K，Windows/Linux 是 Ctrl K。 */
+const shortcutLabel = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform)
+  ? '⌘K'
+  : 'Ctrl K'
+
 function openWorkspace(next: Workspace): void {
   workspace.value = next
   sidebarOpen.value = false
@@ -85,9 +90,9 @@ function openPractice(tab: PracticeTab): void {
 const commands = computed<CommandItem[]>(() => [
   { id: 'nav-ask', label: 'AI 对话', hint: '检索讲义作答', group: '前往', icon: '◫', run: () => openWorkspace('ask') },
   { id: 'nav-learn', label: '知识学习', hint: '路径与图谱', group: '前往', icon: '◈', run: () => openWorkspace('learn') },
-  { id: 'nav-molecule', label: '分子实验室', hint: '结构解析', group: '前往', icon: '⬡', run: () => openMolecule('structure') },
-  { id: 'nav-practice', label: '题库训练', hint: '自建题库', group: '前往', icon: '✓', run: () => openPractice('bank') },
-  { id: 'sub-mechanism', label: '反应机理动画', hint: '断键成键', group: '工具', icon: '↻', run: () => openMolecule('mechanism') },
+  { id: 'nav-molecule', label: '分子实验室', hint: '结构 / 机理', group: '前往', icon: '⬡', run: () => openMolecule('structure') },
+  { id: 'nav-practice', label: '题库训练', hint: '题库 / 判分', group: '前往', icon: '✓', run: () => openPractice('bank') },
+  { id: 'sub-mechanism', label: '反应机理', hint: '断键成键', group: '工具', icon: '↻', run: () => openMolecule('mechanism') },
   { id: 'sub-graph', label: '知识掌握图谱', hint: '证据驱动', group: '工具', icon: '◇', run: () => openLearning('knowledge') },
   { id: 'sub-path', label: '反应路径探索', hint: '条件选择', group: '工具', icon: '⌁', run: () => openLearning('reaction') },
   { id: 'sub-graded', label: '判分练习', hint: '后端判分', group: '工具', icon: '✎', run: () => openPractice('graded') },
@@ -206,12 +211,12 @@ onBeforeUnmount(() => {
       <section class="side-section">
         <div class="side-section__title"><span>常用功能</span></div>
         <div class="side-list side-list--tools">
-          <button type="button" @click="openMolecule('structure')"><span class="line-icon">⌬</span><span>分子结构解析</span></button>
-          <button type="button" @click="openLearning('reaction')"><span class="line-icon">⌁</span><span>反应路径探索</span></button>
-          <button type="button" @click="openLearning('knowledge')"><span class="line-icon">◇</span><span>知识与掌握图谱</span></button>
-          <button type="button" @click="openPractice('bank')"><span class="line-icon">♙</span><span>随机专项训练</span></button>
-          <button type="button" @click="openMolecule('mechanism')"><span class="line-icon">⚗</span><span>反应机理动画</span></button>
-          <button type="button" @click="openPractice('graded')"><span class="line-icon">✓</span><span>习题判分练习</span></button>
+          <button type="button" @click="openMolecule('structure')"><span class="line-icon">⌬</span><span>分子解析</span></button>
+          <button type="button" @click="openMolecule('mechanism')"><span class="line-icon">⚗</span><span>反应机理</span></button>
+          <button type="button" @click="openLearning('reaction')"><span class="line-icon">⌁</span><span>反应路径</span></button>
+          <button type="button" @click="openLearning('knowledge')"><span class="line-icon">◇</span><span>掌握图谱</span></button>
+          <button type="button" @click="openPractice('bank')"><span class="line-icon">♙</span><span>自建题库 {{ exercises.length }}</span></button>
+          <button type="button" @click="openPractice('graded')"><span class="line-icon">✓</span><span>判分练习</span></button>
         </div>
       </section>
       <div class="sidebar__art" aria-hidden="true">⚗</div>
@@ -235,7 +240,7 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div class="topbar__actions">
-        <button type="button" class="cmd-trigger" aria-label="打开命令面板" @click="paletteOpen = true">⌕ <kbd>⌘K</kbd></button>
+        <button type="button" class="cmd-trigger" aria-label="打开命令面板" :title="`命令面板（${shortcutLabel}）`" @click="paletteOpen = true">⌕ <kbd>{{ shortcutLabel }}</kbd></button>
         <button aria-label="通知">♢<i /></button><span class="user-avatar">学</span>
       </div>
     </header>
