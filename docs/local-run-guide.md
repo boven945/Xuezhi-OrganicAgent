@@ -15,7 +15,8 @@
 ./scripts/run-local.sh --check
 
 # 启动服务
-./scripts/run-local.sh# http://127.0.0.1:8000
+./scripts/run-local.sh
+# http://127.0.0.1:8000
 
 # 换个端口 / 开发模式
 ./scripts/run-local.sh --port 9000
@@ -229,6 +230,7 @@ curl --noproxy '*' http://127.0.0.1:8000/health
 | 问答报 `llm_not_configured` | 模型未配置且知识库也拿不到 | 填 `.env` 后重启，并检查索引 |
 | 问答报 `llm_auth_failed` | 密钥无效 | 核对密钥 |
 | 首次启动很慢 | 正在下载嵌入模型 | 设 `XUEZHI_EMBEDDING_PATH` 用本地权重 |
+| 「判分练习」显示暂无题目 | 题库路径未找到（显式 `XUEZHI_QUIZ_PATH` 指向了不存在的文件） | 本机默认会自动读 `data/quizzes/candidates.json`；若设了变量请核对路径 |
 | curl 返回 502 | 走了代理 | 加 `--noproxy '*'` |
 
 ## 8. 目录约定

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from app.knowledge.corpus import load_corpus, to_chunks
 from app.rag.errors import InvalidDocumentError

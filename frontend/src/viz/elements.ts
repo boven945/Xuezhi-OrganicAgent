@@ -43,16 +43,7 @@ export const CPK_COLORS: Readonly<Record<string, number>> = {
 }
 
 /** 未登记元素的兜底色。 */
-export const FALLBACK_COLOR = 0xff69b4
-
-/**
- * 氢是否显示。
- *
- * 默认**显示**——高中有机化学必须看到 C 上的 H，
- * 否则学生数不出 ``CH₃`` 的四个键。这是教学需求，
- * 不是显示偏好。
- */
-export const HYDROGEN_COLOR = 0xffffff
+const FALLBACK_COLOR = 0xff69b4
 
 /**
  * 球半径缩放。

@@ -56,6 +56,37 @@ def test_quizbankfile_schema_field_ok() -> None:
     assert bank_file.index_version == "quiz-2026.10-dev"
 
 
+def test_default_load_works_on_local_machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """本机按文档启动（不设 env）也应读到题库，不能得到空库。
+
+    原先默认路径只有容器内的 ``/work/data/...``，本机启动判分练习恒为空；
+    现在容器路径不存在时回退仓库内题库（容器内仍优先读挂载路径）。
+    """
+    monkeypatch.delenv("XUEZHI_QUIZ_PATH", raising=False)
+    assert len(QuizBank.load().all()) == 19
+
+
+def test_explicit_env_path_wins(monkeypatch: pytest.MonkeyPatch) -> None:
+    """显式 env 路径优先于任何默认路径。"""
+    monkeypatch.setenv("XUEZHI_QUIZ_PATH", str(CANDIDATES))
+    assert len(QuizBank.load().all()) == 19
+
+
+def test_explicit_missing_path_degrades_without_silent_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """显式配置的文件不存在时降级为空库，不静默改用仓库题库。
+
+    配置笔误必须能被发现（显示"暂无题目"），而不是悄悄用另一份题。
+    """
+    missing = CANDIDATES.parent / "definitely-missing-quiz-bank.json"
+    assert not missing.exists()
+    monkeypatch.setenv("XUEZHI_QUIZ_PATH", str(missing))
+    bank = QuizBank.load()
+    assert bank.all() == []
+    assert bank.index_version == "unversioned"
+
+
 def test_filter_by_topic() -> None:
     assert len(QuizBank.load(CANDIDATES).filter(topic="苯")) == 3
     assert len(QuizBank.load(CANDIDATES).filter(topic="不存在的知识点")) == 0

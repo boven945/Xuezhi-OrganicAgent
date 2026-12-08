@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import socket
 import subprocess
+from pathlib import Path
 import sys
 import time
 import urllib.error
@@ -84,6 +85,18 @@ def server() -> subprocess.Popen:
     每个测试重启一次会让本文件慢十倍。
     """
     _free_port_wait()
+    # 固定前提：远端端点 + 无密钥（LLM 不可用），且嵌入权重指向不存在路径
+    # （RAG 实测检索失败）——两条可服务路径都断开，才能确定性验证
+    # "503 + SSE error 事件"。本地 qwen 默认无需密钥、离线 RAG 可降级，
+    # 仅靠"宿主无 MAAS_API_KEY"判断会在本机得到假失败。
+    import os
+
+    env = os.environ.copy()
+    env["MAAS_BASE_URL"] = "https://api.modelarts-maas.com/openai/v1"
+    env.pop("MAAS_API_KEY", None)
+    env["XUEZHI_EMBEDDING_PATH"] = str(
+        Path(__file__).parents[2] / "data" / "eval" / "__no_such_embedding_model__"
+    )
     proc = subprocess.Popen(
         [
             sys.executable, "-m", "uvicorn", "app.api.app:app",
@@ -93,6 +106,7 @@ def server() -> subprocess.Popen:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        env=env,
     )
     deadline = time.monotonic() + BOOT_TIMEOUT
     while time.monotonic() < deadline:
@@ -128,14 +142,13 @@ class TestRealHttpEndpoints:
         assert {"chem", "llm", "rag"} <= names
 
     def test_ready_reflects_configuration(self, server: subprocess.Popen) -> None:
-        """未配密钥时应返回 503——编排系统据此不接流量。"""
-        import os
+        """未配密钥时应返回 503——编排系统据此不接流量。
 
+        前提由 ``server`` fixture 固定为远端端点 + 无密钥，
+        不再依赖宿主环境恰好没配 key。
+        """
         status, _ = _request("/ready")
-        if not os.environ.get("MAAS_API_KEY"):
-            assert status == 503, "无密钥时 /ready 必须 503"
-        else:  # pragma: no cover - 有密钥的环境
-            assert status == 200
+        assert status == 503, "远端端点无密钥时 /ready 必须 503"
 
     def test_molecule_over_tcp(self, server: subprocess.Popen) -> None:
         """真实 HTTP 上的化学解析。"""
@@ -238,16 +251,12 @@ class TestRealHttpEndpoints:
             assert expected in paths, f"契约缺少端点 {expected}"
 
     def test_sse_over_tcp_when_llm_unavailable(self, server: subprocess.Popen) -> None:
-        """无密钥时SSE 仍返 200 并走 error 事件通道。
+        """无密钥时 SSE 仍返 200 并走 error 事件通道。
 
         这是 SSE 的固有约束的**真实网络层证据**：响应头已发出，
         无法再改状态码，故错误只能塞进事件流。
+        缺配置前提由 ``server`` fixture 固定，不依赖宿主环境。
         """
-        import os
-
-        if os.environ.get("MAAS_API_KEY"):  # pragma: no cover
-            pytest.skip("已配置密钥，不在缺配置路径上")
-
         req = urllib.request.Request(
             BASE + "/api/v1/ask/stream",
             data=json.dumps({"question": "苯酚的酸性"}).encode(),

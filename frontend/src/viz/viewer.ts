@@ -38,7 +38,7 @@ export interface RenderOptions {
   autoRotate: boolean
 }
 
-export const DEFAULT_OPTIONS: RenderOptions = {
+const DEFAULT_OPTIONS: RenderOptions = {
   mode: 'ball-stick',
   showHydrogens: true,
   autoRotate: false,
@@ -621,8 +621,8 @@ export class MoleculeViewer {
     this.controls?.dispose()
     this.controls = null
     if (this.scene) this.disposeGroup(this.scene)
-    // 缓存的几何体是共享的，不能在这里 dispose——
-    // 它们在模块级，由 `clearGeometryCache` 统一释放。
+    // 缓存的球几何体在模块级共享，跨 viewer 实例复用，
+    // 故不在单次 dispose 中释放（单页应用生命周期内常驻）。
     this.renderer?.dispose()
     this.renderer?.domElement.remove()
     this.renderer = null
@@ -646,12 +646,6 @@ export class MoleculeViewer {
     }
     group.clear()
   }
-}
-
-/** 释放模块级缓存的球几何体（应用卸载时调用）。 */
-export function clearGeometryCache(): void {
-  for (const geo of sphereCache.values()) geo.dispose()
-  sphereCache.clear()
 }
 
 export function isSharedSphere(geo: THREE.BufferGeometry): boolean {

@@ -208,7 +208,7 @@ export const exercises: Exercise[] = [...compoundExercises, ...reactionExercises
 
 export const exerciseTopics = [...new Set(exercises.map((item) => item.topic))]
 
-export function normalizeExerciseAnswer(value: string): string {
+function normalizeExerciseAnswer(value: string): string {
   return value.trim().toLowerCase().replace(/[\s　()（）·,.，。;；:：]/g, '')
     .replace(/[₀₁₂₃₄₅₆₇₈₉]/g, (c) => `${'₀₁₂₃₄₅₆₇₈₉'.indexOf(c)}`)
 }

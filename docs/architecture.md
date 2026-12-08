@@ -82,7 +82,7 @@
 - MCP 调度层采用的协议版本、传输方式、工具 schema 与权限边界。
 - API 路由、认证方式、会话存储、流式/异步任务协议。
   **部分推进（2026-10-04）**：路由与传输方式已定并实现——同步 + SSE 并存，
-  12 个路由见 `docs/api/openapi.json`（22 schema / OpenAPI 3.1.0）。
+  13 个路由见 `docs/api/openapi.json`（24 schema / OpenAPI 3.1.0）。
   **仍未定**：认证方式（当前无鉴权）、会话存储（服务端无状态）。
   SSE 已实现逐 token `delta` 事件；本地 qwen 端点默认关闭流式（`XUEZHI_LLM_STREAMING` 可覆盖），此时按同步方式交付一次完整答复。见 `local-qwen-runtime.md` §7。
 - Fay SDK/服务的版本、通信协议、端口及音视频数据流向。

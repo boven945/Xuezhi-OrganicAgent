@@ -17,14 +17,13 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping
 
 from .errors import (
     ToolArgumentError,
     ToolExecutionError,
     ToolNotFoundError,
-    ToolTimeoutError,
 )
 
 #: 类型名到 Python 类型的映射。刻意只支持少数基础类型——

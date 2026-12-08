@@ -283,21 +283,23 @@ class TestStreamErrorHandling:
     ) -> None:
         """装配失败也要先发 meta——保证连接立即有响应。
 
-        **必须显式清掉 key**（实测踩过，2026-10-05）：
-        原注释说「不注入 _agent_loop，让 get_agent_loop 因缺密钥抛错」，
-        但**没有清环境变量**——于是本测试隐含假设
-        "环境里没有 MAAS_API_KEY"。容器为了联调配了真实 key，
-        结果装配**成功**、末事件是 `done` 而非 `error`，
-        报 `assert 'done' == 'error'` —— **假失败**（登记为 H33）。
-        """
-        # 显式固定前提，与宿主环境是否配 key / 默认底座无关。
-        # 2026-11-23 起默认底座改为本地 qwen（空 key 自动填 "local"），
-        # 只清 key 已无法让装配失败——必须同时把端点固定为远端。
-        monkeypatch.delenv("MAAS_API_KEY", raising=False)
-        monkeypatch.setenv("MAAS_BASE_URL", "https://api.modelarts-maas.com/openai/v1")
+        **2026-12-08 修正**：原测试用"清 key + 远端端点"制造装配失败，
+        但产品新增离线降级后，``LLMConfigError`` 属**可降级异常**，
+        会走 ``_offline_events``（末事件 done）而非 error 通道——
+        测试前提失效，报 `assert 'done' == 'error'`。
 
+        改为注入一个真正的**不可降级**装配异常（RuntimeError）：
+        ``answer_events`` 的 ``except Exception`` 才发 error 事件。
+        这样既保留"装配失败 → meta 首事件 + error 末事件"的测试意图，
+        又与宿主环境是否配 key、是否启动本地 qwen 完全无关。
+        """
         registry = ServiceRegistry(settings)
-        # 不注入 _agent_loop，让 get_agent_loop 因缺密钥抛错
+
+        def boom(self) -> None:
+            raise RuntimeError("装配失败")
+
+        # ServiceRegistry 用 slots，实例属性只读——patch 类方法。
+        monkeypatch.setattr(ServiceRegistry, "get_llm_config", boom)
         app = create_app(settings)
         app.dependency_overrides[get_registry] = lambda: registry
         with TestClient(app) as c:

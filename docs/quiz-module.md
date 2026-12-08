@@ -27,7 +27,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `models.py` | `QuizQuestion` / `QuizBankFile`：schema 校验。**只校验结构**（题型相关约束），内容正确性由教研审核把关 |
-| `store.py` | `QuizBank`：从 JSON 加载到内存（规模小，无需数据库）；按知识点/题型筛选；文件缺失则降级为空题库 |
+| `store.py` | `QuizBank`：从 JSON 加载到内存（规模小，无需数据库）；按知识点/题型筛选；按「显式参数 > `XUEZHI_QUIZ_PATH` > 容器路径 > 仓库内路径」定位题库，找不到才降级为空库 |
 | `grade.py` | `grade_one` / `normalize`：**确定性判分**。选择认字母或选项文本；判断认 `true`/`false`；填空支持 `\|` 分隔多答案 |
 | `explain.py` | `explain_wrong`：题库解析 + RAG 教材片段 +（可选）LLM 讲解；任一失败都降级，不阻断主交付 |
 | `routes.py` | 三个端点（见下）；复用 `app/api/deps.ServiceRegistry` 拿 RAG 存储 |
@@ -41,6 +41,11 @@
 | POST | `/api/v1/quiz/explain` | 错题讲解（LLM + RAG，可降级） |
 
 ## 4. 数据 schema（`quiz-bank/v1`）
+
+题库文件默认放在 `data/quizzes/candidates.json`。加载优先级为
+**显式参数 > `XUEZHI_QUIZ_PATH` > 容器挂载路径 `/work/data/quizzes/candidates.json` > 仓库内题库**：
+容器形态读挂载路径，本机按文档启动自动回退到仓库内题库，无需额外设环境变量。
+显式指定的路径若不存在，则降级为空题库（不静默改用另一份题），便于发现配置笔误。
 
 与 `knowledge-corpus/v1` **同级治理**（见 `data/quizzes/candidates.json`）：
 
