@@ -355,6 +355,19 @@ export const useHealthStore = defineStore('health', () => {
   const ragVerified = computed(() => component('rag')?.caps?.rag_verified === true)
 
   /**
+   * 云端模型未配置、但本地知识库与其余组件均实测可用时，属于可工作的
+   * 本地知识模式，不应向学生显示成笼统的“部分降级”。
+   */
+  const isLocalKnowledgeMode = computed(() => {
+    const llm = component('llm')
+    return (
+      llm?.ready === false &&
+      ragVerified.value &&
+      components.value.every((item) => item.name === 'llm' || item.ready)
+    )
+  })
+
+  /**
    * 有任何实测未通过的组件——界面应提示而不是假装健康。
    *
    * 判据只认`*_verified`（实测层），不认 `caps.*`（配置层）。
@@ -381,6 +394,7 @@ export const useHealthStore = defineStore('health', () => {
     fayVerified,
     ttsVerified,
     ragVerified,
+    isLocalKnowledgeMode,
     hasUnverifiedCapability,
     refresh,
     component,

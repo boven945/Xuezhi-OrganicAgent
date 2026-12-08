@@ -12,7 +12,12 @@ import { computed } from 'vue'
 
 import type { useHealthStore } from '../stores'
 
-const props = defineProps<{ health: ReturnType<typeof useHealthStore> }>()
+const props = withDefaults(defineProps<{
+  health: ReturnType<typeof useHealthStore>
+  showDetails?: boolean
+}>(), {
+  showDetails: true,
+})
 
 const badge = computed(() => {
   if (props.health.reachable === false) return { text: '后端未连接', cls: 'err' }
@@ -32,6 +37,9 @@ const badge = computed(() => {
       }
       return { text: '服务正常', cls: 'ok' }
     case 'degraded':
+      if (props.health.isLocalKnowledgeMode) {
+        return { text: '本地知识模式', cls: 'ok' }
+      }
       return { text: '部分降级', cls: 'warn' }
     case 'not_ready':
     case 'unhealthy':
@@ -74,7 +82,7 @@ const unverified = computed(() => {
 
     <!-- 实测未通过的能力：**ready=true 但实测失败**，组件列表里看不出来，
          故单独一段。默认折叠，避免干扰正常演示。 -->
-    <details v-if="unverified.length > 0" class="health__detail">
+    <details v-if="showDetails && unverified.length > 0" class="health__detail">
       <summary class="health__summary">实测未通过 {{ unverified.length }} 项</summary>
       <ul class="health__list">
         <li v-for="u in unverified" :key="u.name" class="health__item">
@@ -85,7 +93,7 @@ const unverified = computed(() => {
       </ul>
     </details>
 
-    <details v-if="health.components.length > 0" class="health__detail">
+    <details v-if="showDetails && health.components.length > 0" class="health__detail">
       <summary class="health__summary">组件</summary>
       <ul class="health__list">
         <li v-for="c in health.components" :key="c.name" class="health__item">
